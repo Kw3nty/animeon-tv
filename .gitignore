@@ -1,0 +1,38 @@
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+**/build/
+.cxx/
+captures/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Local machine settings
+local.properties
+
+# Signing: the private key is never committed
+keystore/
+*.jks
+*.keystore
+*.p12
+
+# Build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Logs and test runs
+*.log
+e2e/
+shots/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

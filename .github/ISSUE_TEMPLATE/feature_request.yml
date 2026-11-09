@@ -1,0 +1,30 @@
+name: "✨ Идея"
+description: Предложить новую функцию или улучшение
+title: "[Идея] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу хотите решить
+      description: Что сейчас неудобно или чего не хватает
+      placeholder: Хочу быстро вернуться к аниме, которое смотрел вчера, но …
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Как это могло бы работать
+      description: Как вы видите это на экране и с пульта
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы
+      description: Как вы решаете эту задачу сейчас или как это сделано на сайте
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверка
+      options:
+        - label: Я поискал(а) похожие идеи среди issue
+          required: true

@@ -1,0 +1,95 @@
+name: "🐞 Ошибка"
+description: Что-то работает не так или приложение закрывается
+title: "[Ошибка] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что сообщаете об ошибке! Не прикладывайте пароли, cookie и личные данные аккаунта.
+        Если не играет конкретная серия или озвучка, сначала проверьте её на сайте animeon.cc.
+  - type: input
+    id: version
+    attributes:
+      label: Версия приложения
+      description: Профиль → Версия
+      placeholder: 1.2.7 (127)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Устройство
+      description: Модель телевизора или приставки
+      placeholder: Xiaomi Mi TV P1 / Chromecast with Google TV / Mi Box S
+    validations:
+      required: true
+  - type: dropdown
+    id: android
+    attributes:
+      label: Версия Android
+      options:
+        - "6"
+        - "7"
+        - "8"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "13"
+        - "14 и новее"
+        - Не знаю
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Где проблема
+      options:
+        - Главная
+        - Поиск или каталог
+        - Страница аниме
+        - Плеер
+        - Списки и история
+        - Смотреть вместе
+        - Вход и профиль
+        - Главный экран Android TV
+        - Другое
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+      description: Что вы увидели и чего ожидали вместо этого
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+      placeholder: |
+        1. Открыть «Каталог»
+        2. Выбрать жанр …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: diag
+    attributes:
+      label: Диагностика подключения
+      description: Если не грузится контент или видео — Профиль → Диагностика подключения → Проверить. Сфотографируйте или перепишите результат.
+  - type: textarea
+    id: media
+    attributes:
+      label: Скриншот или видео
+      description: Можно перетащить файл сюда. Фото экрана на телефон тоже подойдёт.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверка
+      options:
+        - label: У меня последняя версия из Releases
+          required: true
+        - label: Я поискал(а) похожие issue и не нашёл(ла)
+          required: true

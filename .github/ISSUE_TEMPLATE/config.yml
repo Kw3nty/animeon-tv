@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🌐 Проблема с видео или озвучкой на сайте"
+    url: https://animeon.cc
+    about: Если серия не играет и на сайте — это проблема источника, а не приложения.
+  - name: "🔒 Уязвимость"
+    url: https://github.com/Kw3nty/animeon-tv/security/advisories/new
+    about: Сообщите приватно, не в публичном issue.

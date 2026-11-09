@@ -1,0 +1,24 @@
+# Normalize line endings in the repository
+* text=auto eol=lf
+
+# Windows scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Shell wrapper must stay LF
+gradlew text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.mp4 binary
+*.jar binary
+*.ttf binary
+*.otf binary
+*.apk binary
+
+# GitHub language stats: docs media are not code
+docs/** linguist-documentation

@@ -1,0 +1,10 @@
+HSPLcc/animeon/tv/**;->**(**)**
+Lcc/animeon/tv/**;
+HSPLandroidx/compose/**;->**(**)**
+Landroidx/compose/**;
+HSPLandroidx/tv/**;->**(**)**
+Landroidx/tv/**;
+HSPLcoil/**;->**(**)**
+Lcoil/**;
+HSPLkotlinx/coroutines/**;->**(**)**
+Lkotlinx/coroutines/**;
