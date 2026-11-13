@@ -190,7 +190,7 @@
 
 ```bash
 adb connect 192.168.1.50:5555          # IP вашего телевизора
-adb install -r AnimeOnTV-1.2.8.apk
+adb install -r AnimeOnTV-1.2.9.apk
 ```
 
 **Требования:** Android TV или Google TV на Android 6.0 и новее (API 23+), пульт с D-pad. Для голосового поиска нужен пульт с микрофоном и системное распознавание речи.
