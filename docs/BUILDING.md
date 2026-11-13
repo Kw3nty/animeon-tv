@@ -75,8 +75,8 @@ sdk.dir=C\:\\Users\\you\\AppData\\Local\\Android\\Sdk
 Версия задаётся в `app/build.gradle`:
 
 ```groovy
-versionCode 127
-versionName '1.2.7'
+versionCode 128
+versionName '1.2.8'
 ```
 
 При каждом релизе увеличивайте `versionCode` и добавляйте запись в [CHANGELOG.md](../CHANGELOG.md).

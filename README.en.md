@@ -189,7 +189,7 @@ With `adb` from a computer (network debugging enabled on the TV):
 
 ```bash
 adb connect 192.168.1.50:5555          # your TV's IP
-adb install -r AnimeOnTV-1.2.7.apk
+adb install -r AnimeOnTV-1.2.8.apk
 ```
 
 **Requirements:** Android TV or Google TV on Android 6.0 or newer (API 23+) and a D-pad remote. Voice search needs a remote with a microphone and system speech recognition.
