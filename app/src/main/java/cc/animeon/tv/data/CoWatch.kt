@@ -110,6 +110,11 @@ data class CwMedia(
     val skips: List<SkipSeg>,
     val durationSec: Double,
     val linkDeadline: Long,
+    /** playback session token for the watch statistics (when the room's /resolve gives one), its expiry (unix s) */
+    val pst: String = "",
+    val pstExp: Long = 0,
+    /** the site asks "Вы ещё смотрите?" before it credits more watch time */
+    val presenceRequired: Boolean = false,
 )
 
 data class LiveSlot(
@@ -497,7 +502,10 @@ object CoWatch {
             }
             s.copy(type = t)
         }
-        return CwMedia(o.int("epoch").takeIf { it > 0 } ?: epoch, url.ifEmpty { q.values.last() }, q, typed, dur, o.optLong("link_deadline_unix") * 1000)
+        return CwMedia(
+            o.int("epoch").takeIf { it > 0 } ?: epoch, url.ifEmpty { q.values.last() }, q, typed, dur, o.optLong("link_deadline_unix") * 1000,
+            pst = o.str("pst"), pstExp = o.optLong("pst_exp", o.optLong("exp")), presenceRequired = o.bool("presence_required"),
+        )
     }
 
     private fun parseSlot(o: JSONObject, srv: Long) = LiveSlot(

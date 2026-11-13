@@ -1,4 +1,4 @@
-// JVM tests of player/WatchStats.kt (profile statistics / watch-event rules). Plain Kotlin, Maven Central only:
+// JVM tests of player/WatchStats.kt and player/RoomWatch.kt (profile statistics / watch-event / history rules). Plain Kotlin, Maven Central only:
 //   cd tools/watchstats-test && gradle test
 plugins { kotlin("jvm") version "2.0.21" }
 sourceSets {
@@ -7,7 +7,7 @@ sourceSets {
             srcDir("src/main/kotlin")
             // the real class from the app, compiled unchanged (it only needs coroutines, org.json and ApiException)
             srcDir("../../app/src/main/java/cc/animeon/tv/player")
-            include("WatchStats.kt", "cc/animeon/tv/data/**")
+            include("WatchStats.kt", "RoomWatch.kt", "cc/animeon/tv/data/**")
         }
     }
 }

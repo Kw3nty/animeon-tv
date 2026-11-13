@@ -346,7 +346,9 @@ fun RoomScreen(c: CoController, onExit: () -> Unit, onLogin: () -> Unit) {
         Modifier.fillMaxSize().background(Color.Black)
             .semantics { testTagsAsResourceId = true }
             .onPreviewKeyEvent { e ->
-                if (panel != null || compose || exitAsk) return@onPreviewKeyEvent false
+                // remote activity for the site's presence check ("ia" of the watch events, idle limit)
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) c.interaction()
+                if (panel != null || compose || exitAsk || c.presenceAsk) return@onPreviewKeyEvent false
                 if (e.key == Key.Back) {
                     if (e.type == KeyEventType.KeyDown) backDown = true
                     else if (e.type == KeyEventType.KeyUp && backDown) { backDown = false; onBack() }
@@ -462,6 +464,11 @@ fun RoomScreen(c: CoController, onExit: () -> Unit, onLogin: () -> Unit) {
             "invite" -> InvitePanel(c, onClose = { panel = null })
         }
         if (compose) ComposeDialog(c, onClose = { compose = false })
+        // "Вы ещё смотрите?": the room keeps playing for everybody, only this account's watch time waits for the answer
+        if (c.presenceAsk && !exitAsk) PresenceDialog(
+            onWatching = { c.presenceContinue(); show() },
+            onLeave = { c.presenceContinue(); exitAsk = true },
+        )
         if (exitAsk) ExitRoomDialog(
             c,
             // the host just disconnects (the room keeps going and they can come back); others leave the room
@@ -1184,6 +1191,39 @@ private fun InvitePanel(c: CoController, onClose: () -> Unit) {
             }
         }
     }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PresenceDialog(onWatching: () -> Unit, onLeave: () -> Unit) {
+    BackHandler(onBack = onWatching)
+    val fr = remember { FocusRequester() }
+    Box(
+        Modifier.fillMaxSize().zIndex(20f).background(Color(0xD9000000))
+            .focusProperties { exit = { FocusRequester.Cancel } }
+            .backCloses(onWatching)
+            .focusGroup()
+            .testTag("room:presence"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.width(560.dp).clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(horizontal = 34.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Вы ещё смотрите?", style = T.h1)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Комната продолжает идти. Время просмотра в профиле засчитается снова, когда вы ответите.",
+                style = T.body, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TvButton("Я смотрю", onWatching, Modifier.focusRequester(fr).e2e("presence:watching"), icon = Ic.Play, primary = true)
+                TvButton("Выйти из комнаты", onLeave, Modifier.e2e("presence:leave"), icon = Ic.Logout)
+            }
+        }
+    }
+    LaunchedEffect(Unit) { delay(40); fr.tryFocus() }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

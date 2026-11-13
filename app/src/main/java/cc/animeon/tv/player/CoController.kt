@@ -138,6 +138,39 @@ class CoController(
     private var stopped = false
     private val seenMsg = HashSet<String>()
 
+    /** "Вы ещё смотрите?" is shown: the site credits no more watch time until it is answered */
+    var presenceAsk by mutableStateOf(false)
+
+    /**
+     * History + profile statistics of the account for what is watched in the room (not for the main live channel:
+     * the site's live player reports neither).
+     */
+    private val watch: RoomWatch? = if (live) null else RoomWatch(
+        api = object : RoomWatch.Api {
+            override val loggedIn: Boolean get() = Session.loggedIn
+            override suspend fun watchEvent(body: JSONObject): JSONObject = Repo.watchEvent(body)
+            override suspend fun freshPst(animeId: String, episode: Int, translation: String, old: String?): Pair<String, Long>? =
+                Repo.freshPst(animeId, episode, translation, old)
+            override suspend fun registerFp() = Repo.registerFp()
+            override suspend fun ensureInList(animeId: String) {
+                val a = details?.anime ?: return
+                if (a.id == animeId && Repo.entry(a.id) == null) Repo.setStatus(a, "watching")
+            }
+            override suspend fun saveHistory(animeId: String, ep: Int, translation: String, watchSec: Long, posSec: Long, completed: Boolean) =
+                Repo.saveHistory(animeId, ep, translation, watchSec, posSec, completed)
+            override suspend fun saveProgress(animeId: String, ep: Int, translation: String) = Repo.saveProgress(animeId, ep, translation)
+        },
+        scope = StatsScope,
+        positionMs = { player.currentPosition },
+        durationMs = { player.duration.takeIf { it > 0 } ?: ((media?.durationSec ?: 0.0) * 1000).toLong() },
+        log = { Log.i("AnimeOnE2E", "cwstats $it") },
+    ).also { w ->
+        w.stats.onPresence = { reason ->
+            presenceAsk = true
+            Log.i("AnimeOnE2E", "cw presence ask $reason")
+        }
+    }
+
     // seek presses are coalesced (holding → +10 s steps) and sent once
     private var seekDraft = -1L
     private var seekDraftJob: Job? = null
@@ -145,6 +178,8 @@ class CoController(
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(p: Boolean) {
             isPlaying = p
+            // the room (or this screen) paused, not buffering / the end: position-only watch event, like the site
+            if (!p && !player.playWhenReady && player.playbackState == Player.STATE_READY) watch?.paused()
         }
 
         override fun onPlaybackStateChanged(s: Int) {
@@ -187,6 +222,12 @@ class CoController(
     fun release() {
         stopLink()
         player.removeListener(listener)
+        watch?.let { w ->
+            w.leaving()
+            w.close()
+            // credited minutes give XP: reload the profile so the level / XP shown in the app is current
+            if (w.stats.creditedAny) StatsScope.launch { Repo.refreshMe() }
+        }
     }
 
     fun say(s: String) {
@@ -214,6 +255,7 @@ class CoController(
         stopped = true
         stopLink()
         player.pause()
+        watch?.leaving()
     }
 
     /** activity started again: reconnect, take the fresh state and catch up */
@@ -427,6 +469,11 @@ class CoController(
         seekPending = true
         rateSince = 0
         applyRate(1f)
+        watch?.let { w ->
+            val aid = state?.animeId?.ifEmpty { null } ?: room?.animeId ?: ""
+            w.seeked()
+            w.media(aid, episode, translation, m.pst, m.pstExp, m.presenceRequired)
+        }
     }
 
     fun reloadMedia(fresh: Boolean = true) {
@@ -443,6 +490,7 @@ class CoController(
         val m = media ?: return
         val url = m.qualities[h] ?: return
         quality = h
+        watch?.seeked()
         player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build(), targetAt(ServerClock.now()))
         player.prepare()
         player.playWhenReady = isRoomPlaying()
@@ -792,6 +840,11 @@ class CoController(
         position = player.currentPosition.coerceAtLeast(0)
         duration = player.duration.takeIf { it > 0 } ?: ((media?.durationSec ?: 0.0) * 1000).toLong()
         buffered = player.bufferedPosition
+        // really played video of this device (not while loading / buffering / a seek settles / the user picks a position)
+        watch?.tick(
+            player.isPlaying && player.playbackState == Player.STATE_READY && !seekPending && seekDraft < 0 &&
+                phase == Phase.Ready && media != null && !resolving && !stopped,
+        )
         if (phase != Phase.Ready || media == null || resolving || stopped) return
         if (seekDraft >= 0) return // the user is choosing a position
         val st = player.playbackState
@@ -847,6 +900,7 @@ class CoController(
         player.seekTo(t)
         lastSeekAt = System.currentTimeMillis()
         seekPending = true
+        watch?.seeked()
     }
 
     private fun onEnded() {
@@ -958,6 +1012,7 @@ class CoController(
         val base = if (seekDraft >= 0) seekDraft else player.currentPosition
         val d = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
         seekDraft = (base + ms).coerceIn(0, d - 1000)
+        watch?.seeked()
         player.seekTo(seekDraft)
         position = seekDraft
         seekDraftJob?.cancel()
@@ -981,6 +1036,7 @@ class CoController(
         predict(posMs = t)
         lastSeekAt = System.currentTimeMillis()
         seekPending = true
+        watch?.seeked()
         player.seekTo(t)
         control(JSONObject().put("type", "SEEK").put("position_ms", t))
     }
@@ -1175,6 +1231,17 @@ class CoController(
                 say(CoWatch.message(e))
             }
         }
+    }
+
+    /** A remote key press: reported to the site as activity ("ia" of the watch events) and resets the idle check. */
+    fun interaction() {
+        watch?.interaction()
+    }
+
+    /** "Я смотрю" in the "Вы ещё смотрите?" dialog: watch time is credited again. */
+    fun presenceContinue() {
+        presenceAsk = false
+        watch?.resolvePresence(true)
     }
 
     /** Leaves the room (or closes it for everybody). Runs outside the activity scope. */
