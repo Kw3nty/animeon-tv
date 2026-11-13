@@ -34,6 +34,9 @@ import androidx.media3.common.C as MC
 /** Scope that survives the activity so the last progress update is still delivered. */
 object BgScope : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+/** Main-thread scope that survives the activity: [WatchStats] keeps its state on the main thread (requests go to IO in Net). */
+object StatsScope : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
 data class TrackOpt(val group: Tracks.Group, val index: Int, val label: String, val selected: Boolean, val height: Int = 0)
 
 class PlayerController(
@@ -63,6 +66,9 @@ class PlayerController(
     var classicQuality by mutableIntStateOf(0)
     /** the stream needs an account (401): the error screen offers "Войти" and resumes after login */
     var needLogin by mutableStateOf(false)
+    /** "Вы ещё смотрите?" is shown (asked by the site, after hours without a key press or a long auto-next chain) */
+    var presenceAsk by mutableStateOf(false)
+    private var advanceAfterPresence = false
 
     private var loadJob: Job? = null
     private var appliedAudioFor: String? = null
@@ -74,6 +80,24 @@ class PlayerController(
     private var retried = false
     var autoStarted = false
 
+    /** profile statistics / XP: /api/analytics/watch-event (history alone does not count there) */
+    private val stats = WatchStats(
+        api = object : WatchStats.Api {
+            override val loggedIn: Boolean get() = Session.loggedIn
+            override suspend fun watchEvent(body: org.json.JSONObject): org.json.JSONObject = Repo.watchEvent(body)
+            override suspend fun freshPst(animeId: String, episode: Int, translation: String, old: String?): Pair<String, Long>? =
+                Repo.freshPst(animeId, episode, translation, old)
+            override suspend fun registerFp() = Repo.registerFp()
+            override suspend fun ensureInList(animeId: String) {
+                val a = details?.anime ?: return
+                if (a.id == animeId && Repo.entry(a.id) == null) Repo.setStatus(a, "watching")
+            }
+        },
+        scope = StatsScope,
+        position = { player.currentPosition.coerceAtLeast(0) / 1000 },
+        log = { Log.i("AnimeOnE2E", "stats $it") },
+    ).also { it.onPresence = { reason -> askPresence(reason) } }
+
     val title: String get() = details?.anime?.title ?: ""
     val episodes: List<Int> get() = voice?.episodes?.sorted() ?: emptyList()
     val nextEpisode: Int? get() = episodes.firstOrNull { it > episode }
@@ -82,6 +106,8 @@ class PlayerController(
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(playing: Boolean) {
             isPlaying = playing
+            // paused by the user (not buffering, not the end): position-only watch event, like the site on "pause"
+            if (!playing && !player.playWhenReady && player.playbackState == Player.STATE_READY) stats.paused()
         }
 
         override fun onPlaybackStateChanged(state: Int) {
@@ -133,6 +159,9 @@ class PlayerController(
 
     fun release() {
         player.removeListener(listener)
+        stats.close()
+        // credited minutes give XP: reload the profile so the level / XP shown in the app is current
+        if (stats.creditedAny) StatsScope.launch { Repo.refreshMe() }
     }
 
     fun load(ep: Int, voiceName: String, startSec: Long, fresh: Boolean = false) {
@@ -173,6 +202,8 @@ class PlayerController(
                 player.prepare()
                 player.playWhenReady = true
                 lastTickPos = -1
+                stats.setEpisode(d.anime.id, ep, v.name)
+                stats.setStream(s.source, s.pst, s.pstExp, s.presenceRequired)
                 Log.i("AnimeOnE2E", "loaded ep=$ep voice=${v.name} src=${s.source} start=$startSec skips=${s.skips.size}")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -294,6 +325,7 @@ class PlayerController(
         val opt = audioOptions().firstOrNull { it.group.getTrackFormat(it.index).label == v.name }
         if (opt != null && stream?.source == "vod" && episode in v.vodEpisodes) {
             voice = v
+            stats.setEpisode(details?.anime?.id ?: animeId, episode, v.name)
             appliedAudioFor = (stream?.url ?: "") + v.name
             selectTrack(opt)
             Prefs.setVoiceFor(animeId, v.name)
@@ -306,6 +338,10 @@ class PlayerController(
     }
 
     fun togglePlay() {
+        if (presenceAsk) {
+            presenceContinue()
+            return
+        }
         if (ended) {
             player.seekTo(0); ended = false
         }
@@ -337,14 +373,46 @@ class PlayerController(
         return s.skips.firstOrNull { p >= it.start && p < it.end - 1.5 }
     }
 
-    fun skip(seg: SkipSeg) {
+    /** [auto]: skipped by the "auto skip" setting, not by the user (an ending at the very end then counts as auto-next). */
+    fun skip(seg: SkipSeg, auto: Boolean = false) {
         val durS = duration / 1000.0
         val next = nextEpisode
         if (seg.type == "ed" && durS > 0 && seg.end >= durS - 15 && next != null) {
-            playNext()
+            if (auto) autoNext() else playNext()
             return
         }
         seekTo((seg.end * 1000).toLong())
+    }
+
+    /** Automatic next episode (end countdown, auto-skipped ending): after a long chain "Вы ещё смотрите?" comes first. */
+    fun autoNext() {
+        if (nextEpisode == null) return
+        if (stats.allowAutoAdvance()) playNext() else advanceAfterPresence = true
+    }
+
+    /** A remote key press: resets the idle / auto-next presence checks and is reported to the site as activity. */
+    fun interaction() = stats.interaction()
+
+    private fun askPresence(reason: String) {
+        presenceAsk = true
+        player.pause()
+        Log.i("AnimeOnE2E", "presence ask $reason")
+    }
+
+    /** "Продолжить просмотр" */
+    fun presenceContinue() {
+        presenceAsk = false
+        stats.resolvePresence(true)
+        val advance = advanceAfterPresence && nextEpisode != null
+        advanceAfterPresence = false
+        if (advance) playNext() else player.play()
+    }
+
+    /** "Хватит на сегодня" */
+    fun presenceStop() {
+        presenceAsk = false
+        advanceAfterPresence = false
+        stats.resolvePresence(false)
     }
 
     fun playNext() {
@@ -383,24 +451,33 @@ class PlayerController(
                     "skip=${activeSkip()?.type ?: "-"} err=${error ?: "-"}",
             )
         }
-        if (player.isPlaying) {
+        // while the next episode / voice resolves the old stream may still be running: it must not count for the new one
+        // (it did: at the very end of an episode the next one could be marked watched with the old position)
+        if (player.isPlaying && !loading) {
+            var played = 0L
             if (lastTickPos >= 0) {
                 val delta = position - lastTickPos
-                if (delta in 1..2500) watchedMs += delta
+                if (delta in 1..2500) {
+                    watchedMs += delta
+                    played = delta
+                }
             }
             lastTickPos = position
+            stats.tick(played, true)
             // auto skip
             if (Prefs.autoSkip) {
                 activeSkip()?.let { seg ->
                     val k = "$episode:${seg.type}:${seg.start}"
-                    if (autoSkipped.add(k)) skip(seg)
+                    if (autoSkipped.add(k)) skip(seg, auto = true)
                 }
             }
-            val completed = duration > 0 && position > duration * 0.9
+            // the site's rule: 80 % reached with 10 % really watched, or 95 %
+            val completed = stats.completionReached(position, duration)
             if (completed && !completedSent) saveProgress(force = true, completed = true)
             else if (System.currentTimeMillis() - lastSaveAt > 30_000) saveProgress()
         } else {
             lastTickPos = -1
+            stats.tick(0, false)
         }
     }
 
@@ -423,7 +500,16 @@ class PlayerController(
         BgScope.launch { cc.animeon.tv.WatchNext.publish(entry) }
     }
 
-    /** Sends watch progress to the site (history + list progress) and keeps a local copy. */
+    /** The player closes or goes to the background: last progress + a final position event for the statistics. */
+    fun leaving() {
+        saveProgress(force = true)
+        stats.exit()
+    }
+
+    /**
+     * Sends watch progress to the site (history + list progress) and keeps a local copy.
+     * The profile statistics (watch time / titles / episodes) are separate: [WatchStats].
+     */
     fun saveProgress(force: Boolean = false, completed: Boolean = false) {
         val d = details ?: return
         val v = voice ?: return

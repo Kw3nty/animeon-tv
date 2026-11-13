@@ -327,6 +327,12 @@ data class Stream(
     val defaultAudio: Int = -1,
     val skips: List<SkipSeg> = emptyList(),
     val duration: Double = 0.0,
+    /** playback session token of /api/playback/resolve: required by /api/analytics/watch-event for own streams */
+    val pst: String = "",
+    /** pst expiry, unix seconds (0 = unknown) */
+    val pstExp: Long = 0,
+    /** the site asks "Вы ещё смотрите?" before crediting more watch time */
+    val presenceRequired: Boolean = false,
 )
 
 // ---------- labels ----------

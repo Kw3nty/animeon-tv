@@ -19,8 +19,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/** [body]: the raw error answer (the site puts machine-readable codes and fresh state there). */
-class ApiException(val code: Int, msg: String, val body: String = "") : Exception(msg)
+/**
+ * [body]: the raw error answer (the site puts machine-readable codes and fresh state there).
+ * [retryAfter]: the Retry-After header of a 429 / 503, seconds (0 = none).
+ */
+class ApiException(val code: Int, msg: String, val body: String = "", val retryAfter: Long = 0) : Exception(msg)
 
 object Net {
     const val UA = "AnimeOn-TV/1.0 AndroidTV"
@@ -157,7 +160,10 @@ object Net {
     private fun exec(req: Request): Any {
         client.newCall(req).execute().use { r ->
             val s = r.body?.string() ?: ""
-            if (!r.isSuccessful) throw ApiException(r.code, errorText(s, r.code), s)
+            if (!r.isSuccessful) {
+                val ra = r.header("Retry-After")?.trim()?.toLongOrNull()?.coerceAtLeast(0) ?: 0
+                throw ApiException(r.code, errorText(s, r.code), s, ra)
+            }
             return parse(s)
         }
     }

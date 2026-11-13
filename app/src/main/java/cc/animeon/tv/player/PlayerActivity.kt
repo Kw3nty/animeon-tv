@@ -151,7 +151,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        controller?.saveProgress(force = true)
+        controller?.leaving()
         player.pause()
     }
 
@@ -201,11 +201,15 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
 
     BackHandler {
         when {
+            c.presenceAsk -> {
+                c.presenceStop()
+                show()
+            }
             panel != null -> panel = null
             countdown >= 0 -> countdown = -1
             controls && c.isPlaying -> hide()
             else -> {
-                c.saveProgress(force = true)
+                c.leaving()
                 onExit()
             }
         }
@@ -250,7 +254,7 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
             }
             if (countdown == 0) {
                 countdown = -1
-                c.playNext()
+                c.autoNext()
             }
         } else if (c.ended) {
             show()
@@ -264,6 +268,16 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
             .semantics { testTagsAsResourceId = true }
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // remote activity for the site's presence check ("ia" of the watch events, idle / auto-next limits)
+                if (e.nativeKeyEvent.repeatCount == 0) c.interaction()
+                if (c.presenceAsk) {
+                    // "Вы ещё смотрите?": play answers "continue", other media keys wait, the rest drives the dialog
+                    return@onPreviewKeyEvent when (e.key) {
+                        Key.MediaPlayPause, Key.MediaPlay -> { c.presenceContinue(); show(); true }
+                        Key.MediaPause, Key.MediaFastForward, Key.MediaRewind, Key.MediaNext, Key.MediaPrevious -> true
+                        else -> false
+                    }
+                }
                 when (e.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
                         c.togglePlay(); show(); return@onPreviewKeyEvent true
@@ -428,6 +442,27 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvButton("Смотреть сейчас", { countdown = -1; c.playNext() }, Modifier.focusRequester(fr), icon = Ic.Play, primary = true)
                         TvButton("Отмена", { countdown = -1; show() }, icon = Ic.Close)
+                    }
+                    LaunchedEffect(Unit) { delay(50); fr.tryFocus() }
+                }
+            }
+        }
+
+        // "Вы ещё смотрите?" - asked by the site or after hours without a key press; watch time is not credited meanwhile
+        if (c.presenceAsk) {
+            Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
+                    Text("Вы ещё смотрите?", style = T.h1)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Поставили на паузу, чтобы вы ничего не пропустили.", style = T.body.copy(color = C.Text2))
+                    Spacer(Modifier.height(18.dp))
+                    val fr = remember { FocusRequester() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvButton(
+                            "Продолжить просмотр", { c.presenceContinue(); show() }, Modifier.focusRequester(fr).e2e("player:presence"),
+                            icon = Ic.Play, primary = true,
+                        )
+                        TvButton("Хватит на сегодня", { c.presenceStop(); c.leaving(); onExit() }, icon = Ic.Close)
                     }
                     LaunchedEffect(Unit) { delay(50); fr.tryFocus() }
                 }

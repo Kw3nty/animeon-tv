@@ -279,12 +279,29 @@ object Repo {
     }
 
     // ---------------- playback ----------------
+    private fun vodBody(animeId: String, ep: Int, voice: String, multi: Boolean) =
+        JSONObject().put("anime_id", animeId).put("episode", ep).put("translation", voice)
+            .put("fresh", false).put("multiaudio", multi)
+
+    /**
+     * /api/playback/resolve. The answer carries the playback session token (pst) bound to the device fingerprint
+     * (X-Watch-FP): on 403 the site registers the fingerprint again and retries once - so does the app.
+     */
+    private suspend fun playbackResolve(animeId: String, ep: Int, voice: String, multi: Boolean): JSONObject =
+        try {
+            Net.send("/api/playback/resolve", vodBody(animeId, ep, voice, multi))
+        } catch (e: ApiException) {
+            if (e.code != 403 || !Session.loggedIn) throw e
+            try {
+                registerFp()
+            } catch (e2: Exception) { cc.animeon.tv.data.rethrowCancel(e2)
+                throw e
+            }
+            Net.send("/api/playback/resolve", vodBody(animeId, ep, voice, multi))
+        }
+
     suspend fun resolveVod(animeId: String, ep: Int, voice: String, multi: Boolean = true): Stream {
-        val o = Net.send(
-            "/api/playback/resolve",
-            JSONObject().put("anime_id", animeId).put("episode", ep).put("translation", voice)
-                .put("fresh", false).put("multiaudio", multi)
-        )
+        val o = playbackResolve(animeId, ep, voice, multi)
         val url = o.str("hls_url")
         if (url.isEmpty()) throw ApiException(404, "Поток недоступен")
         return Stream(
@@ -296,8 +313,54 @@ object Repo {
             defaultAudio = if (o.has("default_audio_index")) o.int("default_audio_index") else -1,
             skips = parseSkips(o),
             duration = o.num("episode_duration"),
+            pst = o.str("pst"),
+            pstExp = o.num("exp").toLong(),
+            presenceRequired = o.bool("presence_required"),
         )
     }
+
+    /** Registers this device fingerprint (Prefs.fp, sent as X-Watch-FP with every API call) for playback tokens. */
+    suspend fun registerFp() {
+        Net.send("/api/playback/register-fp", JSONObject().put("fp_hash", Prefs.fp))
+    }
+
+    /**
+     * A fresh playback session token for the watch statistics: /api/playback/refresh prolongs [old] by its token id,
+     * otherwise a new /api/playback/resolve (the stream that is playing is kept). Returns pst to exp (unix seconds).
+     */
+    suspend fun freshPst(animeId: String, ep: Int, voice: String, old: String?): Pair<String, Long>? {
+        val jti = old?.let { jwtClaim(it, "jti") }.orEmpty()
+        if (jti.isNotEmpty()) {
+            try {
+                val o = Net.send("/api/playback/refresh", JSONObject().put("jti", jti))
+                val p = o.str("pst")
+                if (p.isNotEmpty()) return p to o.num("exp").toLong()
+            } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e)
+                Log.w(TAG, "pst refresh: $e")
+            }
+        }
+        val o = playbackResolve(animeId, ep, voice, true)
+        val p = o.str("pst")
+        return if (p.isEmpty()) null else p to o.num("exp").toLong()
+    }
+
+    /** A claim of a JWT payload (no signature check: only used to address the token). */
+    private fun jwtClaim(token: String, claim: String): String = try {
+        val part = token.split('.').getOrNull(1) ?: ""
+        val json = String(
+            android.util.Base64.decode(part, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP),
+            Charsets.UTF_8,
+        )
+        JSONObject(json).str(claim)
+    } catch (e: Exception) {
+        ""
+    }
+
+    /**
+     * Watch statistics of the profile (time, titles, episodes), XP and quests: POST /api/analytics/watch-event.
+     * /api/user/history only fills "История". Body and cadence: see player/WatchStats.
+     */
+    suspend fun watchEvent(body: JSONObject): JSONObject = Net.send("/api/analytics/watch-event", body)
 
     suspend fun resolveClassic(animeId: String, ep: Int, voice: String, link: String, fresh: Boolean = false): Stream {
         val o = Net.send(
@@ -356,7 +419,7 @@ object Repo {
 
     private suspend fun afterLogin(user: JSONObject?) {
         try {
-            Net.send("/api/playback/register-fp", JSONObject().put("fp_hash", Prefs.fp))
+            registerFp()
         } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e);
             Log.w(TAG, "register-fp: $e")
         }
