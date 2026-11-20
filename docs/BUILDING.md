@@ -110,6 +110,52 @@ Workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) соб�
 
 Запустить сборку вручную: **Actions → Build → Run workflow**.
 
+## Публикация релиза и автообновление
+
+Приложение само проверяет [последний релиз](https://github.com/Kw3nty/animeon-tv/releases/latest) через GitHub API (без токена): при запуске, не чаще раза в 6 часов, и по кнопке **Профиль → «Обновление приложения»**. Пока репозиторий приватный, API отвечает 404, и приложение молча считает, что релизов нет: обновления заработают сами, как только репозиторий станет публичным и в нём появится релиз с APK.
+
+Требования к релизу:
+
+- тег `v<versionName>` (например, `v1.3.0`), не черновик и не pre-release;
+- файл `AnimeOnTV-<версия>.apk`, подписанный **тем же ключом**, что и установленные сборки, и с бо́льшим `versionCode`;
+- рядом `AnimeOnTV-<версия>.apk.sha256` (вывод `sha256sum`): приложение сверяет его со скачанным файлом;
+- описание релиза: в окне обновления показывается часть до строки `---`.
+
+Workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) делает всё это сам по push тега. Один раз добавьте секреты в **Settings → Secrets and variables → Actions**:
+
+| Секрет | Значение |
+|---|---|
+| `KEYSTORE_BASE64` | `base64 -w0 keystore/animeon-tv.jks` (PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes('keystore\animeon-tv.jks'))`) |
+| `KEYSTORE_PASSWORD` | `storePassword` из `keystore.properties` |
+| `KEY_ALIAS` | `keyAlias` |
+| `KEY_PASSWORD` | `keyPassword` |
+
+Выпуск версии:
+
+```bash
+# 1. поднять versionCode / versionName в app/build.gradle, добавить раздел в CHANGELOG.md
+git commit -am "Release 1.3.0"
+git tag v1.3.0
+git push origin main v1.3.0     # workflow соберёт APK, .sha256 и опубликует релиз
+```
+
+Заметки релиза берутся из раздела `## [1.3.0]` в CHANGELOG.md. Без секретов workflow остановится с ошибкой: APK с другой подписью не сможет обновить установленное приложение.
+
+### Проверка обновления на эмуляторе
+
+[`tools/update_mock.py`](../tools/update_mock.py) имитирует GitHub API. Debug-сборке можно указать другой адрес API: `-PupdateApi=...` (по HTTP разрешён только `10.0.2.2` и только в debug):
+
+```bash
+# APK «новой» версии: временно versionCode 130 / versionName '1.3.0'
+./gradlew assembleDebug -PupdateApi=http://10.0.2.2:8765
+cp app/build/outputs/apk/debug/app-debug.apk /tmp/upd/AnimeOnTV-1.3.0.apk
+# вернуть версию, собрать и установить «старую»
+./gradlew installDebug -PupdateApi=http://10.0.2.2:8765
+python tools/update_mock.py --dir /tmp/upd     # режимы: /mode?set=private|uptodate|available|badsha|noapk|ratelimit|flaky
+```
+
+Debug-сборка с обычным адресом GitHub сама обновления не проверяет (только по кнопке).
+
 ## Частые проблемы
 
 | Ошибка | Решение |

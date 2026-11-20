@@ -1,0 +1,132 @@
+name: Release
+
+# Push a tag "v<versionName>" (e.g. v1.3.0) to publish a signed APK to GitHub Releases.
+# The in-app updater reads the latest release and installs its AnimeOnTV-<version>.apk
+# (verified against AnimeOnTV-<version>.apk.sha256 and the installed app's signing key).
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   KEYSTORE_BASE64    base64 of keystore/animeon-tv.jks (the SAME key as the installed builds)
+#   KEYSTORE_PASSWORD  storePassword
+#   KEY_ALIAS          keyAlias
+#   KEY_PASSWORD       keyPassword
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v1.3.0"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Signed APK to GitHub Releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Check tag against versionName
+        id: ver
+        run: |
+          VER="$(sed -nE "s/^\s*versionName\s+'([^']+)'.*/\1/p" app/build.gradle | head -n1)"
+          [ -n "$VER" ] || { echo "::error::versionName not found in app/build.gradle"; exit 1; }
+          if [ "${TAG#v}" != "$VER" ]; then
+            echo "::error::Tag $TAG does not match versionName $VER"; exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Signing secrets are not set: an unsigned or differently signed APK cannot update installed apps"; exit 1
+          fi
+          mkdir -p keystore
+          echo "$KEYSTORE_BASE64" | base64 -d > keystore/release.jks
+          {
+            echo "storeFile=keystore/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore/keystore.properties
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Collect APK and checksum
+        id: apk
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          SRC="app/build/outputs/apk/release/app-release.apk"
+          [ -f "$SRC" ] || { echo "::error::$SRC not found (unsigned build?)"; exit 1; }
+          mkdir -p dist
+          cp "$SRC" "dist/AnimeOnTV-$VER.apk"
+          (cd dist && sha256sum "AnimeOnTV-$VER.apk" > "AnimeOnTV-$VER.apk.sha256")
+          cat "dist/AnimeOnTV-$VER.apk.sha256"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner" verify --print-certs "dist/AnimeOnTV-$VER.apk" | head -n3
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          awk -v v="$VER" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > section.md
+          {
+            echo "## AnimeON TV $VER"
+            echo
+            if [ -s section.md ]; then cat section.md; else echo "Исправления и улучшения."; fi
+            echo
+            echo "Полный список изменений — в [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)."
+            echo
+            echo "### Установка"
+            echo "Приложение обновится само (Профиль → «Обновление приложения»). Для новой установки скачайте \`AnimeOnTV-$VER.apk\` ниже (Android 6.0+)."
+            echo
+            echo "---"
+            echo
+            echo "**English:** download \`AnimeOnTV-$VER.apk\` below (Android 6.0+); installed apps update themselves from this release."
+          } > notes.md
+          cat notes.md
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/AnimeOnTV-$VER.apk" "dist/AnimeOnTV-$VER.apk.sha256" --clobber
+          else
+            gh release create "$TAG" "dist/AnimeOnTV-$VER.apk" "dist/AnimeOnTV-$VER.apk.sha256" \
+              --title "AnimeON TV $VER" --notes-file notes.md --latest
+          fi
+
+      - name: Remove signing key
+        if: always()
+        run: rm -rf keystore

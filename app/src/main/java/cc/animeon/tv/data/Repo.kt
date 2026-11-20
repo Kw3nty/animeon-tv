@@ -17,6 +17,7 @@ object Repo {
     private const val TAG = "AnimeOnRepo"
     private val detailsCache = LruCache<String, Details>(40)
     private var homeCache: HomeData? = null
+    fun clearHomeCache() { homeCache = null }
     private var homeTime = 0L
     private var genresCache: List<String>? = null
 
@@ -389,7 +390,7 @@ object Repo {
 
     // ---------------- auth ----------------
     suspend fun login(email: String, password: String) {
-        Net.jar.clear()
+        Net.jar.clearForHost(Net.hostFor(Prefs.origin))
         Prefs.token = ""
         val o = Net.send("/api/auth/login", JSONObject().put("email", email).put("password", password))
         val tok = o.str("access_token")

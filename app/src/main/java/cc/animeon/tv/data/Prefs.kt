@@ -17,10 +17,70 @@ object Prefs {
         sp = ctx.getSharedPreferences("animeon", Context.MODE_PRIVATE)
     }
 
-    val origins = listOf("https://animeon.cc", "https://v2.animeon.co", "https://api.animeon.cloud")
+    val defaultOrigins = listOf("https://animeon.cc", "https://v3.animeon.co", "https://api.animeon.cloud")
+
+    var customOrigins: List<String>
+        get() = sp.getString("custom_origins", "")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+        set(list) = sp.edit().putString("custom_origins", list.distinct().joinToString(",")).apply()
+
+    val origins: List<String>
+        get() = (defaultOrigins + customOrigins).distinct()
+
+    fun normalizeOrigin(raw: String): String? {
+        var s = raw.trim()
+        if (s.isEmpty()) return null
+        if (!s.startsWith("http://", ignoreCase = true) && !s.startsWith("https://", ignoreCase = true)) {
+            s = "https://$s"
+        }
+        s = s.trimEnd('/')
+        return try {
+            val uri = android.net.Uri.parse(s)
+            val scheme = uri.scheme?.lowercase() ?: "https"
+            val auth = uri.authority?.lowercase()
+            if (auth.isNullOrBlank()) null else "$scheme://$auth"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun addCustomOrigin(raw: String): String? {
+        val norm = normalizeOrigin(raw) ?: return null
+        if (norm in defaultOrigins) return norm
+        val list = (customOrigins + norm).distinct()
+        customOrigins = list
+        return norm
+    }
+
+    fun removeCustomOrigin(origin: String) {
+        val norm = normalizeOrigin(origin) ?: origin
+        customOrigins = customOrigins.filterNot { it.equals(norm, ignoreCase = true) }
+        clearSession(norm)
+        Net.hostFor(norm).let { Net.jar.clearForHost(it) }
+        if (this.origin.equals(norm, ignoreCase = true)) {
+            this.origin = defaultOrigins[0]
+        }
+    }
+
+    fun clearCustomOrigins() {
+        for (o in customOrigins) {
+            clearSession(o)
+            Net.hostFor(o).let { Net.jar.clearForHost(it) }
+        }
+        customOrigins = emptyList()
+        if (origin !in defaultOrigins) {
+            origin = defaultOrigins[0]
+        }
+    }
 
     var origin: String
-        get() = sp.getString("origin", null)?.takeIf { it in origins } ?: origins[0]
+        get() {
+            val cur = sp.getString("origin", null)
+            if (cur != null) {
+                if (cur == "https://v2.animeon.co") return "https://v3.animeon.co"
+                if (cur in origins) return cur
+            }
+            return defaultOrigins[0]
+        }
         set(v) = sp.edit().putString("origin", v).apply()
 
     var autoSkip: Boolean
@@ -45,6 +105,21 @@ object Prefs {
         get() = sp.getString("subs", "") ?: ""
         set(v) = sp.edit().putString("subs", v).apply()
 
+    // ---- self-update (GitHub Releases) ----
+    /** check GitHub for a new version on launch */
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("autoUpdate", true)
+        set(v) = sp.edit().putBoolean("autoUpdate", v).apply()
+
+    var updateCheckedAt: Long
+        get() = sp.getLong("updateCheckedAt", 0L)
+        set(v) = sp.edit().putLong("updateCheckedAt", v).apply()
+
+    /** version the user chose to skip in the update dialog */
+    var skipVersion: String
+        get() = sp.getString("skipVersion", "") ?: ""
+        set(v) = sp.edit().putString("skipVersion", v).apply()
+
     fun voiceFor(animeId: String): String = sp.getString("voice_$animeId", "") ?: ""
     fun setVoiceFor(animeId: String, voice: String) = sp.edit().putString("voice_$animeId", voice).apply()
 
@@ -60,19 +135,90 @@ object Prefs {
     }
     fun lastEp(animeId: String): Int = sp.getInt("lastEp_$animeId", 0)
 
-    // ---- session ----
+    // ---- session (persisted per-mirror) ----
+    fun hostKey(origin: String): String = try {
+        val u = if (origin.contains("://")) origin else "https://$origin"
+        val h = android.net.Uri.parse(u).host
+        h?.lowercase() ?: origin.lowercase().replace(Regex("[^a-z0-9.-]"), "_")
+    } catch (_: Exception) {
+        origin.lowercase().replace(Regex("[^a-z0-9.-]"), "_")
+    }
+
+    fun tokenFor(origin: String): String {
+        val h = hostKey(origin)
+        val t = sp.getString("token_$h", null)
+        if (t != null) return t
+        if (h == hostKey(defaultOrigins[0])) {
+            val legacy = sp.getString("token", "") ?: ""
+            if (legacy.isNotEmpty()) {
+                setTokenFor(origin, legacy)
+                return legacy
+            }
+        }
+        return ""
+    }
+
+    fun setTokenFor(origin: String, v: String) {
+        val h = hostKey(origin)
+        val e = sp.edit().putString("token_$h", v)
+        if (h == hostKey(defaultOrigins[0])) e.putString("token", v)
+        e.apply()
+    }
+
+    fun authModeFor(origin: String): String {
+        val h = hostKey(origin)
+        val m = sp.getString("authMode_$h", null)
+        if (m != null) return m
+        if (h == hostKey(defaultOrigins[0])) {
+            val legacy = sp.getString("authMode", "") ?: ""
+            if (legacy.isNotEmpty()) {
+                setAuthModeFor(origin, legacy)
+                return legacy
+            }
+        }
+        return ""
+    }
+
+    fun setAuthModeFor(origin: String, v: String) {
+        val h = hostKey(origin)
+        val e = sp.edit().putString("authMode_$h", v)
+        if (h == hostKey(defaultOrigins[0])) e.putString("authMode", v)
+        e.apply()
+    }
+
+    fun userJsonFor(origin: String): String {
+        val h = hostKey(origin)
+        val u = sp.getString("user_$h", null)
+        if (u != null) return u
+        if (h == hostKey(defaultOrigins[0])) {
+            val legacy = sp.getString("user", "") ?: ""
+            if (legacy.isNotEmpty()) {
+                setUserJsonFor(origin, legacy)
+                return legacy
+            }
+        }
+        return ""
+    }
+
+    fun setUserJsonFor(origin: String, v: String) {
+        val h = hostKey(origin)
+        val e = sp.edit().putString("user_$h", v)
+        if (h == hostKey(defaultOrigins[0])) e.putString("user", v)
+        e.apply()
+    }
+
     var token: String
-        get() = sp.getString("token", "") ?: ""
-        set(v) = sp.edit().putString("token", v).apply()
+        get() = tokenFor(origin)
+        set(v) = setTokenFor(origin, v)
 
     /** "" (guest), "password" or "tv". */
     var authMode: String
-        get() = sp.getString("authMode", "") ?: ""
-        set(v) = sp.edit().putString("authMode", v).apply()
+        get() = authModeFor(origin)
+        set(v) = setAuthModeFor(origin, v)
 
     var userJson: String
-        get() = sp.getString("user", "") ?: ""
-        set(v) = sp.edit().putString("user", v).apply()
+        get() = userJsonFor(origin)
+        set(v) = setUserJsonFor(origin, v)
 
     val fp: String
         get() {
@@ -84,8 +230,13 @@ object Prefs {
             return v
         }
 
-    fun clearSession() {
-        sp.edit().remove("token").remove("authMode").remove("user").apply()
+    fun clearSession(origin: String = Prefs.origin) {
+        val h = hostKey(origin)
+        val e = sp.edit().remove("token_$h").remove("authMode_$h").remove("user_$h")
+        if (h == hostKey(defaultOrigins[0])) {
+            e.remove("token").remove("authMode").remove("user")
+        }
+        e.apply()
     }
 }
 
@@ -109,6 +260,7 @@ object Session {
 
     fun load() {
         user = parseUser(Prefs.userJson)
+        version++
     }
 
     fun setUser(json: JSONObject?) {
@@ -122,8 +274,9 @@ object Session {
     }
 
     fun expire() {
-        Prefs.clearSession()
-        Net.jar.clear()
+        val cur = Prefs.origin
+        Prefs.clearSession(cur)
+        Net.hostFor(cur).let { Net.jar.clearForHost(it) }
         user = null
         version++
     }

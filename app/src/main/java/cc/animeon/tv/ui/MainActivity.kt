@@ -262,6 +262,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         state.resumeTick++
+        // back from "Install unknown apps" with the permission granted: continue the update install
+        cc.animeon.tv.update.Updater.onResume(this)
         askChannel()
     }
 
@@ -320,6 +322,11 @@ fun AppRoot(state: AppState) {
         }
     }
     LaunchedEffect(Unit) { Repo.refreshMe() }
+    // new version on GitHub Releases (silently nothing while the repository is private)
+    LaunchedEffect(Unit) {
+        delay(5000)
+        activity?.let { cc.animeon.tv.update.Updater.check(it) }
+    }
     // BACK walks the route stack, then returns to Home; on Home it asks to confirm leaving the app
     BackHandler(enabled = !exitAsk) {
         if (!state.back()) {
@@ -403,6 +410,9 @@ fun AppRoot(state: AppState) {
                 crash = null
                 focusContent(after = 80)
             }
+        }
+        if (crash == null && !exitAsk && cc.animeon.tv.update.Updater.dialog) {
+            UpdateDialog(onClose = { focusContent(after = 80) })
         }
         if (exitAsk) ExitDialog(
             onExit = { activity?.finish() },

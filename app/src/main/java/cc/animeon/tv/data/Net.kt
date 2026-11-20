@@ -49,8 +49,25 @@ object Net {
         client = bare.newBuilder().authenticator(RefreshAuthenticator).build()
     }
 
-    fun isOurHost(host: String): Boolean =
-        host.endsWith("animeon.cc") || host.endsWith("animeon.co") || host.endsWith("animeon.cloud")
+    fun hostFor(urlOrHost: String): String {
+        val u = if (urlOrHost.contains("://")) urlOrHost else "https://$urlOrHost"
+        return try {
+            android.net.Uri.parse(u).host ?: urlOrHost
+        } catch (_: Exception) {
+            urlOrHost
+        }
+    }
+
+    fun isOurHost(host: String): Boolean {
+        val h = host.lowercase()
+        if (h.endsWith("animeon.cc") || h.endsWith("animeon.co") || h.endsWith("animeon.cloud")) return true
+        val curHost = hostFor(origin).lowercase()
+        if (h == curHost || curHost.endsWith(".$h") || h.endsWith(".$curHost")) return true
+        return Prefs.origins.any { o ->
+            val oh = hostFor(o).lowercase()
+            h == oh || oh.endsWith(".$h") || h.endsWith(".$oh")
+        }
+    }
 
     /** Makes a site-relative media path absolute. */
     fun abs(path: String?): String {
@@ -229,6 +246,16 @@ class PersistentCookieJar(ctx: Context) : CookieJar {
         val now = System.currentTimeMillis()
         if (cookies.removeAll { it.expiresAt <= now }) persist()
         return cookies.filter { it.matches(url) }
+    }
+
+    @Synchronized
+    fun clearForHost(host: String) {
+        val h = host.lowercase().removePrefix("www.")
+        cookies.removeAll { c ->
+            val cd = c.domain.lowercase().removePrefix("www.").removePrefix(".")
+            cd == h || h.endsWith(".$cd") || cd.endsWith(".$h")
+        }
+        persist()
     }
 
     @Synchronized

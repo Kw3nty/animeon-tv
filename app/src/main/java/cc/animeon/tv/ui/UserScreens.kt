@@ -59,6 +59,8 @@ import cc.animeon.tv.data.Session
 import cc.animeon.tv.data.fmtTime
 import cc.animeon.tv.data.watchStatuses
 import cc.animeon.tv.player.PlayerActivity
+import cc.animeon.tv.update.CheckResult
+import cc.animeon.tv.update.Updater
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -344,6 +346,7 @@ fun HistoryScreen(app: AppState) {
 @Composable
 fun ProfileScreen(app: AppState) {
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     val mem = app.profileMem
     var panel by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
@@ -355,7 +358,7 @@ fun ProfileScreen(app: AppState) {
         if (p != null) lastPanel = p
         else lastPanel?.let { lp ->
             lastPanel = null
-            mem.restore(if (lp == "quality") "set:q" else "set:$lp")
+            mem.restore(if (lp == "quality") "set:q" else if (lp == "add_mirror") "set:mirror" else "set:$lp")
         }
     }
     LaunchedEffect(Unit) {
@@ -421,10 +424,41 @@ fun ProfileScreen(app: AppState) {
             item { Text("Приложение", style = T.h2, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)) }
             item(key = "set:mirror") {
                 val t = tick // re-read values after a change
-                SettingRow("Зеркало сайта", Prefs.origin.removePrefix("https://"), { panel = "mirror" }, Modifier.memo(mem, "set:mirror").testTag("set:mirror"))
+                SettingRow("Зеркало сайта", Prefs.origin.removePrefix("https://").removePrefix("http://"), { panel = "mirror" }, Modifier.memo(mem, "set:mirror").testTag("set:mirror"))
             }
             item(key = "set:diag") {
                 SettingRow("Диагностика подключения", "Проверить", { panel = "diag" }, Modifier.memo(mem, "set:diag").testTag("set:diag"))
+            }
+            if (Updater.enabled) {
+                item(key = "set:autoupd") {
+                    val t = tick // re-read values after a change
+                    SettingRow("Проверять обновления автоматически", if (Prefs.autoUpdate) "Вкл" else "Выкл",
+                        { Prefs.autoUpdate = !Prefs.autoUpdate; tick++ }, Modifier.memo(mem, "set:autoupd").testTag("set:autoupd"))
+                }
+                item(key = "set:upd") {
+                    val avail = Updater.available
+                    SettingRow(
+                        "Обновление приложения",
+                        when {
+                            Updater.checking -> "Проверка…"
+                            avail != null -> "Доступна ${avail.version}"
+                            else -> "Проверить"
+                        },
+                        {
+                            if (avail != null) Updater.dialog = true
+                            else if (!Updater.checking) scope.launch {
+                                when (val r = Updater.check(ctx, manual = true)) {
+                                    is CheckResult.Available -> Unit // the dialog opens by itself
+                                    CheckResult.UpToDate -> app.showToast("У вас последняя версия")
+                                    CheckResult.NoReleases -> app.showToast("Обновления на GitHub пока недоступны")
+                                    CheckResult.Skipped -> Unit
+                                    is CheckResult.Failed -> app.showToast(r.message)
+                                }
+                            }
+                        },
+                        Modifier.memo(mem, "set:upd").testTag("set:upd"),
+                    )
+                }
             }
             item {
                 SettingRow("Версия", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", {}, Modifier.memo(mem, "set:ver"))
@@ -444,14 +478,124 @@ fun ProfileScreen(app: AppState) {
             "diag" -> DiagnosticsPanel { panel = null }
             "mirror" -> SidePanel("Зеркало сайта", { panel = null }) {
                 items(Prefs.origins) { o ->
-                    OptionItem(o.removePrefix("https://"), Prefs.origin == o, {
-                        if (Prefs.origin != o) {
-                            Prefs.origin = o
-                            app.home.data = null
-                            app.showToast("Зеркало изменено. Если сессия сбросится — войдите снова")
+                    val isCustom = o !in Prefs.defaultOrigins
+                    val display = o.removePrefix("https://").removePrefix("http://")
+                    OptionItem(
+                        text = display,
+                        selected = Prefs.origin == o,
+                        sub = if (isCustom) "Своё зеркало" else null,
+                        onClick = {
+                            if (Prefs.origin != o) {
+                                Prefs.origin = o
+                                Session.load()
+                                app.home.data = null
+                                Repo.clearHomeCache()
+                                app.showToast("Зеркало изменено: $display")
+                                if (Session.loggedIn) {
+                                    scope.launch { Repo.refreshMe() }
+                                }
+                            }
+                            panel = null
+                            tick++
+                        },
+                        requestFocus = Prefs.origin == o,
+                    )
+                }
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    OptionItem(
+                        text = "Вписать своё зеркало…",
+                        selected = false,
+                        onClick = { panel = "add_mirror" },
+                        leading = { androidx.tv.material3.Icon(Ic.Add, null, Modifier.size(20.dp), tint = C.Accent2) },
+                        modifier = Modifier.testTag("set:mirror:add_open"),
+                    )
+                }
+                if (Prefs.customOrigins.isNotEmpty()) {
+                    item {
+                        OptionItem(
+                            text = "Очистить свои зеркала",
+                            selected = false,
+                            onClick = {
+                                Prefs.clearCustomOrigins()
+                                Session.load()
+                                app.home.data = null
+                                Repo.clearHomeCache()
+                                app.showToast("Пользовательские зеркала удалены")
+                                tick++
+                            },
+                            leading = { androidx.tv.material3.Icon(Ic.Close, null, Modifier.size(20.dp), tint = C.Red) },
+                            modifier = Modifier.testTag("set:mirror:clear_custom"),
+                        )
+                    }
+                }
+            }
+            "add_mirror" -> {
+                var customUrl by remember { mutableStateOf("") }
+                SidePanel("Своё зеркало", { panel = "mirror" }, width = 480.dp) {
+                    item {
+                        Text(
+                            "Укажите адрес или домен (например, v3.animeon.co или https://my-mirror.com):",
+                            style = T.body, color = C.Text2
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        TvTextField(
+                            value = customUrl,
+                            onValueChange = { customUrl = it },
+                            placeholder = "v3.animeon.co или https://...",
+                            modifier = Modifier.fillMaxWidth(),
+                            tag = "set:mirror:input",
+                            autoEdit = true,
+                            onDone = {
+                                val added = Prefs.addCustomOrigin(customUrl)
+                                if (added != null) {
+                                    Prefs.origin = added
+                                    Session.load()
+                                    app.home.data = null
+                                    Repo.clearHomeCache()
+                                    app.showToast("Зеркало добавлено: ${added.removePrefix("https://").removePrefix("http://")}")
+                                    if (Session.loggedIn) {
+                                        scope.launch { Repo.refreshMe() }
+                                    }
+                                    panel = null
+                                    tick++
+                                } else {
+                                    app.showToast("Некорректный адрес зеркала")
+                                }
+                            }
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TvButton(
+                                text = "Добавить",
+                                onClick = {
+                                    val added = Prefs.addCustomOrigin(customUrl)
+                                    if (added != null) {
+                                        Prefs.origin = added
+                                        Session.load()
+                                        app.home.data = null
+                                        Repo.clearHomeCache()
+                                        app.showToast("Зеркало добавлено: ${added.removePrefix("https://").removePrefix("http://")}")
+                                        if (Session.loggedIn) {
+                                            scope.launch { Repo.refreshMe() }
+                                        }
+                                        panel = null
+                                        tick++
+                                    } else {
+                                        app.showToast("Некорректный адрес зеркала")
+                                    }
+                                },
+                                primary = true,
+                                icon = Ic.Check,
+                                modifier = Modifier.testTag("set:mirror:add_btn")
+                            )
+                            TvButton(
+                                text = "Назад",
+                                onClick = { panel = "mirror" },
+                                modifier = Modifier.testTag("set:mirror:cancel")
+                            )
                         }
-                        panel = null; tick++
-                    }, requestFocus = Prefs.origin == o)
+                    }
                 }
             }
         }
