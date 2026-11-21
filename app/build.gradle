@@ -16,12 +16,14 @@ android {
         applicationId 'cc.animeon.tv'
         minSdk 23
         targetSdk 35
-        versionCode 140
-        versionName '1.4.0'
+        versionCode 141
+        versionName '1.4.1'
         // self-update source: "owner/repo" on GitHub (empty string turns the updater off, e.g. for forks)
         buildConfigField 'String', 'UPDATE_REPO', '"Kw3nty/animeon-tv"'
         // GitHub API base; tests point it at a mock server: ./gradlew assembleDebug -PupdateApi=https://...
         buildConfigField 'String', 'UPDATE_API', "\"${(project.findProperty('updateApi') ?: 'https://api.github.com').toString().replaceAll('/+$', '')}\""
+        // the site itself: asked when the API is rate-limited or unreachable (-PupdateWeb=... for the mock)
+        buildConfigField 'String', 'UPDATE_WEB', "\"${(project.findProperty('updateWeb') ?: 'https://github.com').toString().replaceAll('/+$', '')}\""
     }
 
     signingConfigs {

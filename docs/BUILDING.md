@@ -114,12 +114,14 @@ Workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) соб�
 
 Приложение само проверяет [последний релиз](https://github.com/Kw3nty/animeon-tv/releases/latest) через GitHub API (без токена): при запуске, не чаще раза в 6 часов, и по кнопке **Профиль → «Обновление приложения»**. Пока репозиторий приватный, API отвечает 404, и приложение молча считает, что релизов нет: обновления заработают сами, как только репозиторий станет публичным и в нём появится релиз с APK.
 
+API без токена отвечает на 60 запросов в час с одного IP-адреса, а адрес бывает общим (VPN, NAT провайдера). Если API ответил 403 / 429 / 5xx или не ответил, приложение спрашивает сам сайт: `/releases/latest` перенаправляет на страницу последнего релиза (отсюда тег), файлы лежат по адресу `/releases/download/<тег>/AnimeOnTV-<версия>.apk` (и `.sha256`), а описание берётся из ленты `/releases.atom`. Эти запросы в лимит API не входят.
+
 Требования к релизу:
 
 - тег `v<versionName>` (например, `v1.3.0`), не черновик и не pre-release;
-- файл `AnimeOnTV-<версия>.apk`, подписанный **тем же ключом**, что и установленные сборки, и с бо́льшим `versionCode`;
+- файл `AnimeOnTV-<версия>.apk` (именно с таким именем: по нему файл ищется, когда API недоступен), подписанный **тем же ключом**, что и установленные сборки, и с бо́льшим `versionCode`;
 - рядом `AnimeOnTV-<версия>.apk.sha256` (вывод `sha256sum`): приложение сверяет его со скачанным файлом;
-- описание релиза: в окне обновления показывается часть до строки `---`.
+- описание релиза: в окне обновления показывается часть до строки `---`, без раздела «Установка».
 
 Workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) делает всё это сам по push тега. Один раз добавьте секреты в **Settings → Secrets and variables → Actions**:
 
@@ -143,15 +145,16 @@ git push origin main v1.3.0     # workflow соберёт APK, .sha256 и опу
 
 ### Проверка обновления на эмуляторе
 
-[`tools/update_mock.py`](../tools/update_mock.py) имитирует GitHub API. Debug-сборке можно указать другой адрес API: `-PupdateApi=...` (по HTTP разрешён только `10.0.2.2` и только в debug):
+[`tools/update_mock.py`](../tools/update_mock.py) имитирует GitHub: API и сайт. Debug-сборке можно указать другие адреса: `-PupdateApi=...` и `-PupdateWeb=...` (по HTTP разрешён только `10.0.2.2` и только в debug):
 
 ```bash
 # APK «новой» версии: временно versionCode 130 / versionName '1.3.0'
-./gradlew assembleDebug -PupdateApi=http://10.0.2.2:8765
+./gradlew assembleDebug -PupdateApi=http://10.0.2.2:8765 -PupdateWeb=http://10.0.2.2:8765/web
 cp app/build/outputs/apk/debug/app-debug.apk /tmp/upd/AnimeOnTV-1.3.0.apk
 # вернуть версию, собрать и установить «старую»
-./gradlew installDebug -PupdateApi=http://10.0.2.2:8765
-python tools/update_mock.py --dir /tmp/upd     # режимы: /mode?set=private|uptodate|available|badsha|noapk|ratelimit|flaky
+./gradlew installDebug -PupdateApi=http://10.0.2.2:8765 -PupdateWeb=http://10.0.2.2:8765/web
+python tools/update_mock.py --dir /tmp/upd     # режимы: /mode?set=private|uptodate|available|badsha|noapk|flaky
+                                               # API недоступен, отвечает сайт: ratelimit|apidown|norelease|sitenoapk; недоступно всё: blocked
 ```
 
 Debug-сборка с обычным адресом GitHub сама обновления не проверяет (только по кнопке).

@@ -60,6 +60,10 @@ sealed interface CheckResult {
  * The latest release is read from the public GitHub API without a token. While the repository is private the API
  * answers 404: that is treated as "no releases yet", silently, so the updater starts working on its own as soon as
  * the repository becomes public and has a release with an `.apk` asset (an optional `<apk>.sha256` asset is verified).
+ *
+ * The API gives an address 60 anonymous requests an hour, and an address is often shared (a VPN, the provider's
+ * NAT), so the limit can be used up by other people. When the API refuses or does not answer, the same question
+ * is put to the site itself ([BuildConfig.UPDATE_WEB]): see [fromWeb].
  */
 object Updater {
     private const val TAG = "AnimeOnUpdate"
@@ -98,6 +102,9 @@ object Updater {
             .build()
     }
 
+    /** for the site's /releases/latest: the answer is the address it redirects to, the page itself is not needed */
+    private val httpNoRedirect: OkHttpClient by lazy { http.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+
     // ------------------------------------------------------------------ check
 
     /** [manual]: from the settings button (ignores the interval, the switch and a skipped version). */
@@ -124,38 +131,141 @@ object Updater {
     }
 
     private fun checkBlocking(ctx: Context, manual: Boolean): CheckResult {
-        val req = Request.Builder()
-            .url("${BuildConfig.UPDATE_API}/repos/${BuildConfig.UPDATE_REPO}/releases/latest")
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .get().build()
-        http.newCall(req).execute().use { r ->
-            val now = System.currentTimeMillis()
-            // private / renamed repository or no release yet
-            if (r.code == 404) {
-                Prefs.updateCheckedAt = now
-                Log.i(TAG, "no public release yet")
-                return CheckResult.NoReleases
+        var rel: Release? = null
+        // why the API gave no answer; null: its answer is final (a release, or nothing is published)
+        var failure: String? = null
+        try {
+            val req = Request.Builder()
+                .url("${BuildConfig.UPDATE_API}/repos/${BuildConfig.UPDATE_REPO}/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .get().build()
+            http.newCall(req).execute().use { r ->
+                when {
+                    // private / renamed repository or no release yet
+                    r.code == 404 -> Log.i(TAG, "no public release yet")
+                    r.code == 403 || r.code == 429 -> failure = "GitHub временно ограничил запросы, попробуйте позже"
+                    !r.isSuccessful -> failure = "GitHub ответил HTTP ${r.code}"
+                    else -> rel = parse(JSONObject(r.body?.string() ?: "{}"))
+                }
             }
-            if (r.code == 403 || r.code == 429) return CheckResult.Failed("GitHub временно ограничил запросы, попробуйте позже")
-            if (!r.isSuccessful) return CheckResult.Failed("GitHub ответил HTTP ${r.code}")
-            val rel = parse(JSONObject(r.body?.string() ?: "{}"))
-            Prefs.updateCheckedAt = now
-            if (rel == null) return CheckResult.NoReleases
-            if (compareVersions(rel.version, BuildConfig.VERSION_NAME) <= 0) {
-                Log.i(TAG, "up to date: ${BuildConfig.VERSION_NAME}, latest ${rel.version}")
-                if (ready == null && progress == null) available = null
-                return CheckResult.UpToDate
-            }
-            Log.i(TAG, "update ${rel.version} available")
-            if (available?.version != rel.version) {
-                ready = null
-                error = null
-            }
-            available = rel
-            if (manual || Prefs.skipVersion != rel.version) dialog = true
-            return CheckResult.Available(rel)
+        } catch (e: IOException) {
+            failure = "Не удалось проверить обновления: ${e.message ?: e.javaClass.simpleName}"
+        } catch (e: org.json.JSONException) {
+            failure = "Не удалось проверить обновления: GitHub ответил непонятно"
         }
+        if (failure != null) {
+            Log.w(TAG, "API: $failure")
+            try {
+                rel = fromWeb()
+                failure = null
+                Log.i(TAG, "latest release from the site: ${rel?.version ?: "none"}")
+            } catch (e: IOException) {
+                Log.w(TAG, "the site did not answer either: $e")
+            }
+        }
+        failure?.let { return CheckResult.Failed(it) }
+        Prefs.updateCheckedAt = System.currentTimeMillis()
+        val found = rel ?: return CheckResult.NoReleases
+        if (compareVersions(found.version, BuildConfig.VERSION_NAME) <= 0) {
+            Log.i(TAG, "up to date: ${BuildConfig.VERSION_NAME}, latest ${found.version}")
+            if (ready == null && progress == null) available = null
+            return CheckResult.UpToDate
+        }
+        Log.i(TAG, "update ${found.version} available")
+        if (available?.version != found.version) {
+            ready = null
+            error = null
+        }
+        available = found
+        if (manual || Prefs.skipVersion != found.version) dialog = true
+        return CheckResult.Available(found)
+    }
+
+    /**
+     * The latest release without the API. The site's /releases/latest redirects to the page of the latest release
+     * (.../releases/tag/<tag>), the files of a release have fixed addresses (.../releases/download/<tag>/<file>) and
+     * the description is in the releases feed. None of this counts against the API limit.
+     * Returns null when nothing is published; throws when the site did not answer the question.
+     */
+    private fun fromWeb(): Release? {
+        val base = "${BuildConfig.UPDATE_WEB}/${BuildConfig.UPDATE_REPO}"
+        val page = httpNoRedirect.newCall(Request.Builder().url("$base/releases/latest").get().build()).execute().use { r ->
+            if (r.code == 404) return null
+            if (!r.isRedirect && !r.isSuccessful) throw IOException("HTTP ${r.code}")
+            r.header("Location")?.let { r.request.url.resolve(it) } ?: r.request.url
+        }
+        val seg = page.pathSegments
+        // a repository without releases is sent to .../releases
+        val tag = seg.lastOrNull()?.takeIf { seg.size >= 2 && seg[seg.size - 2] == "tag" && it.isNotBlank() } ?: return null
+        val version = tag.trimStart('v', 'V')
+        if (version.isEmpty()) return null
+        // not newer than the installed one: nothing else to ask
+        if (compareVersions(version, BuildConfig.VERSION_NAME) <= 0) return Release(version, "", "", 0L, null, page.toString())
+        // the name the release workflow gives the APK
+        val apkUrl = "$base/releases/download/$tag/AnimeOnTV-$version.apk"
+        if (!apkUrl.startsWith("https://") && !(BuildConfig.DEBUG && apkUrl.startsWith("http://"))) return null
+        // the first byte only: is the APK there and how big it is
+        val size = http.newCall(Request.Builder().url(apkUrl).header("Range", "bytes=0-0").get().build()).execute().use { r ->
+            if (r.code == 404) return null
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                ?: r.body?.contentLength()?.takeIf { it > 1 } ?: 0L
+        }
+        val shaUrl = "$apkUrl.sha256"
+        // the checksum is optional, as with the API: dropped only when the release certainly has none
+        val noSha = runCatching { http.newCall(Request.Builder().url(shaUrl).get().build()).execute().use { it.code == 404 } }.getOrDefault(false)
+        val notes = runCatching { webNotes(base, tag) }.getOrElse { Log.w(TAG, "release notes: $it"); "" }
+        return Release(version, notes, apkUrl, size, shaUrl.takeUnless { noSha }, page.toString())
+    }
+
+    /** The description of the release [tag] from the releases feed. */
+    private fun webNotes(base: String, tag: String): String {
+        val xml = http.newCall(Request.Builder().url("$base/releases.atom").get().build()).execute().use { r ->
+            if (!r.isSuccessful) return ""
+            r.body?.string().orEmpty()
+        }
+        val id = Regex("<id>[^<]*/" + Regex.escape(tag) + "</id>")
+        val entry = Regex("<entry>.*?</entry>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { it.value }
+            .firstOrNull { id.containsMatchIn(it) } ?: return ""
+        val html = Regex("<content[^>]*>(.*?)</content>", RegexOption.DOT_MATCHES_ALL).find(entry)?.groupValues?.get(1) ?: return ""
+        return cleanNotes(htmlToMarkdown(unescape(html)))
+    }
+
+    /** The feed carries the description rendered to HTML: back to the few markdown marks [cleanNotes] understands. */
+    private fun htmlToMarkdown(html: String): String {
+        fun String.tag(rx: String, to: String) = replace(Regex(rx, RegexOption.IGNORE_CASE), to)
+        return html.replace(Regex("\\s+"), " ")
+            .tag("<hr\\b[^>]*>", "\n---\n")
+            .tag("<h[1-6]\\b[^>]*>", "\n\n### ")
+            .tag("</h[1-6]>", "\n")
+            .tag("<li\\b[^>]*>", "\n- ")
+            .tag("<br\\s*/?>", "\n")
+            .tag("</?(p|ul|ol|div|blockquote)\\b[^>]*>", "\n")
+            .tag("<[^>]+>", "")
+            .let { unescape(it) }
+            .lines().joinToString("\n") { it.trim() }
+    }
+
+    private fun unescape(s: String): String = Regex("&(#[xX]?[0-9a-fA-F]+|[a-zA-Z]+);").replace(s) { m ->
+        val n = m.groupValues[1]
+        val code = when {
+            n.startsWith("#x") || n.startsWith("#X") -> n.drop(2).toIntOrNull(16)
+            n.startsWith("#") -> n.drop(1).toIntOrNull()
+            else -> null
+        }
+        when {
+            code != null -> runCatching { String(Character.toChars(code)) }.getOrNull()
+            else -> when (n) {
+                "lt" -> "<"
+                "gt" -> ">"
+                "amp" -> "&"
+                "quot" -> "\""
+                "apos" -> "'"
+                "nbsp" -> " "
+                else -> null
+            }
+        } ?: m.value
     }
 
     private fun parse(o: JSONObject): Release? {
@@ -183,8 +293,10 @@ object Updater {
 
     /** Release notes for a TV screen: the Russian part (before "---"), without markdown noise. */
     private fun cleanNotes(body: String): String {
-        val ru = body.replace("\r", "").substringBefore("\n---")
-        return ru.lines()
+        val ru = body.replace("\r", "").substringBefore("\n---").lines()
+        // "### Установка" and below is for a new install: whoever reads this in the app already has it
+        val end = ru.indexOfFirst { Regex("^#{1,6}\\s*Установка\\s*$").matches(it.trim()) }.let { if (it < 0) ru.size else it }
+        return ru.take(end)
             // "## AnimeON TV 1.3.0": the dialog title already says it
             .filterNot { Regex("^#{1,6}\\s*AnimeON TV\\b.*", RegexOption.IGNORE_CASE).matches(it.trim()) }
             .map { l ->
