@@ -71,7 +71,9 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import cc.animeon.tv.data.Net
+import cc.animeon.tv.data.PlayerSource
 import cc.animeon.tv.data.Prefs
+import cc.animeon.tv.data.Session
 import cc.animeon.tv.data.fmtTime
 import cc.animeon.tv.ui.AnimeOnTheme
 import cc.animeon.tv.ui.C
@@ -185,7 +187,9 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
     val rootFr = remember { FocusRequester() }
     val playFr = remember { FocusRequester() }
     val skipFr = remember { FocusRequester() }
-    val panelFrs = remember { listOf("eps", "voice", "subs", "quality", "speed").associateWith { FocusRequester() } }
+    val panelFrs = remember { listOf("eps", "voice", "source", "subs", "quality", "speed").associateWith { FocusRequester() } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun toast(s: String) = android.widget.Toast.makeText(ctx, s, android.widget.Toast.LENGTH_LONG).show()
     var lastPanel by remember { mutableStateOf<String?>(null) }
     var countdown by remember { mutableIntStateOf(-1) }
 
@@ -370,19 +374,23 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 48.dp, vertical = 30.dp)) {
                     SeekBar(c, onSeek = { c.seekBy(it); interaction++ })
                     Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // eleven buttons in one row: the gaps and the round buttons are sized so that the longest labels
+                    // ("AnimeOn", "1.25x") still fit a 960 dp screen together with "previous episode"
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBtn(if (c.isPlaying) Ic.Pause else Ic.Play, { c.togglePlay(); interaction++ },
                             Modifier.focusRequester(playFr).e2e("player:play"), size = 52.dp)
-                        IconBtn(Ic.Rewind, { c.seekBy(-10_000); interaction++ }, Modifier.e2e("player:rew"), size = 44.dp)
-                        IconBtn(Ic.Forward, { c.seekBy(10_000); interaction++ }, Modifier.e2e("player:fwd"), size = 44.dp)
-                        if (c.prevEpisode != null) IconBtn(Ic.Prev, { c.playPrev() }, Modifier.e2e("player:prev"), size = 44.dp)
-                        if (c.nextEpisode != null) IconBtn(Ic.Next, { c.playNext() }, Modifier.e2e("player:next"), size = 44.dp)
+                        IconBtn(Ic.Rewind, { c.seekBy(-10_000); interaction++ }, Modifier.e2e("player:rew"), size = 40.dp)
+                        IconBtn(Ic.Forward, { c.seekBy(10_000); interaction++ }, Modifier.e2e("player:fwd"), size = 40.dp)
+                        if (c.prevEpisode != null) IconBtn(Ic.Prev, { c.playPrev() }, Modifier.e2e("player:prev"), size = 40.dp)
+                        if (c.nextEpisode != null) IconBtn(Ic.Next, { c.playNext() }, Modifier.e2e("player:next"), size = 40.dp)
                         Spacer(Modifier.weight(1f))
                         TvButton("Серии", { panel = "eps" }, icon = Ic.Playlist, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("eps")).e2e("player:eps"))
                         TvButton("Озвучка", { panel = "voice" }, icon = Ic.Mic, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("voice")).e2e("player:voice"))
+                        // the player in use: AnimeOn (the site's own) or Kodik (works without an account)
+                        TvButton(PlayerSource.title(c.stream?.source).ifEmpty { "Плеер" }, { panel = "source" }, icon = Ic.Screen, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("source")).e2e("player:source"))
                         TvButton("Субтитры", { panel = "subs" }, icon = Ic.Subtitles, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("subs")).e2e("player:subs"))
                         TvButton("Качество", { panel = "quality" }, icon = Ic.Hd, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("quality")).e2e("player:quality"))
-                        TvButton(if (c.speed == 1f) "1x" else "${c.speed}x", { panel = "speed" }, icon = Ic.Speed, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("speed")).e2e("player:speed"))
+                        TvButton(if (c.speed == 1f) "1x" else "${c.speed}x", { panel = "speed" }, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("speed")).e2e("player:speed"))
                     }
                 }
             }
@@ -479,21 +487,69 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
             }
             "voice" -> {
                 // favourites first, voices without this episode last; fixed while the panel is open
+                // (a guest: voices of the site's own player, which needs an account, go after the ones Kodik has)
                 val vs = androidx.compose.runtime.remember(c.details) {
-                    cc.animeon.tv.data.FavVoices.ordered(c.details?.voices ?: emptyList()).sortedBy { if (c.episode in it.episodes) 0 else 1 }
+                    cc.animeon.tv.data.FavVoices.ordered(c.details?.voices ?: emptyList()).sortedBy {
+                        when {
+                            PlayerSource.playable(it, c.episode) -> 0
+                            c.episode in it.episodes -> 1
+                            else -> 2
+                        }
+                    }
                 }
-                val ctx = androidx.compose.ui.platform.LocalContext.current
                 SidePanel("Озвучка", { panel = null }, selected = vs.indexOfFirst { it.name == c.voice?.name } + 1) {
                     item { cc.animeon.tv.ui.FavVoicesHint() }
                     items(vs) { v ->
-                        val has = c.episode in v.episodes
+                        val sub = when {
+                            c.episode !in v.episodes -> "нет этой серии · ${v.episodes.size} сер."
+                            // the player this voice opens in; none = only the site's own player has it and the user is a guest
+                            else -> PlayerSource.first(v, c.episode)?.let { PlayerSource.title(it) } ?: "AnimeOn · нужен вход"
+                        }
                         cc.animeon.tv.ui.VoiceOptionRow(
-                            v, v.name == c.voice?.name,
-                            if (has) (if (c.episode in v.vodEpisodes) "AnimeOn" else "Kodik") else "нет этой серии · ${v.episodes.size} сер.",
-                            { panel = null; if (v.name != c.voice?.name) c.switchVoice(v) },
+                            v, v.name == c.voice?.name, sub,
+                            { panel = null; if (v.name != c.voice?.name) c.switchVoice(v)?.let { toast(it) } },
                             { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show() },
                             requestFocus = v.name == c.voice?.name,
                             modifier = Modifier.e2e("opt:" + v.name.replace(' ', '_')),
+                        )
+                    }
+                }
+            }
+            "source" -> {
+                val v = c.voice
+                val cur = c.stream?.source
+                val hasVod = v != null && c.episode in v.vodEpisodes
+                val hasKodik = v != null && c.episode in v.classicLinks
+                val guest = !Session.loggedIn
+                SidePanel("Плеер", { panel = null }) {
+                    item {
+                        OptionItem(
+                            "AnimeOn", cur == PlayerSource.VOD,
+                            {
+                                panel = null
+                                when {
+                                    !hasVod -> toast("В плеере AnimeOn нет этой серии в этой озвучке")
+                                    guest -> { Prefs.player = PlayerSource.ANIMEON; onLogin() }
+                                    else -> c.switchSource(PlayerSource.ANIMEON)
+                                }
+                            },
+                            sub = when {
+                                !hasVod -> "нет этой серии в этой озвучке"
+                                guest -> "плеер сайта · нужен вход в аккаунт"
+                                else -> "плеер сайта · до 1080p, дорожки озвучек"
+                            },
+                            requestFocus = cur == PlayerSource.VOD, modifier = Modifier.e2e("opt:animeon"),
+                        )
+                    }
+                    item {
+                        OptionItem(
+                            "Kodik", cur == PlayerSource.CLASSIC,
+                            {
+                                panel = null
+                                if (hasKodik) c.switchSource(PlayerSource.KODIK) else toast("В плеере Kodik нет этой серии в этой озвучке")
+                            },
+                            sub = if (hasKodik) "работает без входа в аккаунт" else "нет этой серии в этой озвучке",
+                            requestFocus = cur != PlayerSource.VOD, modifier = Modifier.e2e("opt:kodik"),
                         )
                     }
                 }

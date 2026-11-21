@@ -35,7 +35,7 @@
 </p>
 
 > [!NOTE]
-> This is an unofficial client. The app does not host or distribute any video: it shows the catalog and sources of animeon.cc the same way a browser does. Lists, history, ratings and watch parties require an AnimeON account. The interface is in Russian, like the site itself.
+> This is an unofficial client. The app does not host or distribute any video: it shows the catalog and sources of animeon.cc the same way a browser does. You can watch without logging in — through the Kodik player; the AnimeOn player, lists, history, ratings and watch parties require an AnimeON account. The interface is in Russian, like the site itself.
 
 ## Contents
 
@@ -74,7 +74,8 @@
 - “Watch together”: rooms already watching this title, or a new room with your choice of episode, dub and access.
 
 ### ▶️ Player
-- Media3 / ExoPlayer with HLS; Episodes, Dub, Subtitles, Quality and Speed panels;
+- Media3 / ExoPlayer with HLS; Episodes, Dub, Player, Subtitles, Quality and Speed panels;
+- two players: AnimeOn (the site's own player, after login) and Kodik (works without an account) — chosen in settings or right while watching;
 - remembers your favorite dubs and resumes where you left off; progress syncs with the site;
 - auto-skip of openings and endings, next-episode countdown with “Watch now” and “Cancel”;
 - remote media keys: ±30 s seeking, previous and next episode;
@@ -93,8 +94,8 @@
 
 ### 👤 Profile and settings
 - log in with a QR code from your phone, or with email and password;
-- auto-skip, auto-next, default quality and subtitles;
-- site mirror selection and built-in connection diagnostics.
+- default player, auto-skip, auto-next, quality and subtitles;
+- site mirror selection and built-in connection diagnostics with step-by-step progress.
 
 ### ⚡ Fast even on weak TVs
 - R8 and resource shrinking: the APK is under 5 MB;
@@ -238,7 +239,7 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Russian).
 ## Privacy
 
 - **No ads, analytics or trackers.** The app doesn't collect or send any data about you.
-- **Network:** only animeon.cc and its API, source video CDNs, and YouTube for trailers. HTTPS only — cleartext traffic is disabled.
+- **Network:** only animeon.cc and its API, the Kodik player and source video CDNs, and YouTube for trailers. HTTPS only — cleartext traffic is disabled.
 - **Permissions:**
   - `INTERNET`, `ACCESS_NETWORK_STATE` — loading the catalog and video;
   - `RECORD_AUDIO` — voice search only, requested on first use;
@@ -277,6 +278,12 @@ On Windows use `gradlew.bat`. Release signing, project layout and emulator testi
 <summary><b>An episode won't start, or “the source is responding slowly”</b></summary>
 
 Pick another dub: ⬆️ → Dub. Video sources come from the site, and some CDNs are slow at times — the player retries on its own. If that doesn't help, open **Profile → Connection diagnostics** or try another **site mirror**.
+</details>
+
+<details>
+<summary><b>Can I watch without an account?</b></summary>
+
+Yes. Without logging in, episodes open through the Kodik player — pick a dub that is not marked “нужен вход” (login required). The site's own player (AnimeOn: up to 1080p, switching dubs without a reload), lists, history and watch parties work after login. The default player is set in **Profile → Плеер**, and while watching it is switched with the button next to Dub.
 </details>
 
 <details>

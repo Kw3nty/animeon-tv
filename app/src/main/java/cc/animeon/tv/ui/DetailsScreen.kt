@@ -118,13 +118,16 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
         return
     }
     val a = det.anime
+    // a guest watches through Kodik (the site's own player needs an account): the default voice is one Kodik has.
+    // A voice picked in the panel is kept as it is - "Смотреть" then offers to log in.
+    val pool = cc.animeon.tv.data.PlayerSource.voices(det.voices)
     val voice: Voice? = det.voices.firstOrNull { it.name == voiceName }
-        ?: det.voices.firstOrNull { it.name == hist?.translation }
-        ?: det.voices.firstOrNull { it.name == Prefs.voiceFor(a.id) }
-        ?: cc.animeon.tv.data.FavVoices.best(det.voices)
-        ?: det.voices.firstOrNull { it.name == Prefs.lastVoice }
-        ?: det.voices.firstOrNull()
-    val eps = voice?.episodes?.sorted() ?: emptyList()
+        ?: pool.firstOrNull { it.name == hist?.translation }
+        ?: pool.firstOrNull { it.name == Prefs.voiceFor(a.id) }
+        ?: cc.animeon.tv.data.FavVoices.best(pool)
+        ?: pool.firstOrNull { it.name == Prefs.lastVoice }
+        ?: pool.firstOrNull()
+    val eps = voice?.let { cc.animeon.tv.data.PlayerSource.episodes(it).ifEmpty { it.episodes } }?.sorted() ?: emptyList()
     val h = hist
     val localEp = Prefs.lastEp(a.id)
     val resumeEp = when {
@@ -143,6 +146,12 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
         val v = voice ?: return
         Prefs.setVoiceFor(a.id, v.name)
         Prefs.lastVoice = v.name
+        if (!cc.animeon.tv.data.PlayerSource.playable(v, ep)) {
+            // a guest and a voice that only the site's own player has: log in, then this episode starts
+            app.showToast("Эта озвучка есть только в плеере AnimeOn — войдите или выберите другую")
+            app.open(Route.Login(PlayReq(a.id, a.slug, ep, v.name, start)))
+            return
+        }
         PlayerActivity.start(ctx, a.id, a.slug, ep, v.name, start)
     }
 
@@ -401,7 +410,11 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
             "together" -> TogetherPanel(app, a, det, resumeEp ?: 1, voice?.name ?: "", onClose = { panel = null })
             "voice" -> {
                 // favourites first; the order is fixed while the panel is open so toggling a star doesn't move rows
-                val ordered = remember(det.voices) { cc.animeon.tv.data.FavVoices.ordered(det.voices) }
+                // (for a guest the voices that need an account go last)
+                val guest = !Session.loggedIn
+                val ordered = remember(det.voices, guest) {
+                    cc.animeon.tv.data.FavVoices.ordered(det.voices).sortedBy { if (cc.animeon.tv.data.PlayerSource.episodes(it).isEmpty()) 1 else 0 }
+                }
                 SidePanel("Озвучка", { panel = null }, selected = ordered.indexOfFirst { it.name == voice?.name } + 1) {
                     item { FavVoicesHint() }
                     items(ordered) { v ->
@@ -409,8 +422,13 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
                             if (v.vodEpisodes.isNotEmpty()) "AnimeOn" else null,
                             if (v.classicLinks.isNotEmpty()) "Kodik" else null,
                         ).joinToString(" + ")
+                        val sub = when {
+                            !guest -> "${v.episodes.size} сер. · $src"
+                            v.classicLinks.isEmpty() -> "${v.episodes.size} сер. · AnimeOn · нужен вход"
+                            else -> "${v.classicLinks.size} сер. · Kodik"
+                        }
                         VoiceOptionRow(
-                            v, v.name == voice?.name, "${v.episodes.size} сер. · $src",
+                            v, v.name == voice?.name, sub,
                             { voiceName = v.name; Prefs.setVoiceFor(a.id, v.name); panel = null },
                             { app.showToast(it) }, requestFocus = v.name == voice?.name,
                         )

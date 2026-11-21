@@ -393,7 +393,7 @@ fun ProfileScreen(app: AppState) {
                             Text(sub, style = T.body)
                         } else {
                             Text("Гость", style = T.h1)
-                            Text("Войдите, чтобы синхронизировать историю, списки и прогресс с сайтом", style = T.body)
+                            Text("Смотреть можно и без входа — через плеер Kodik. Войдите, чтобы открыть плеер AnimeOn, историю и списки", style = T.body)
                         }
                     }
                     if (Session.loggedIn) TvButton("Выйти", {
@@ -403,6 +403,14 @@ fun ProfileScreen(app: AppState) {
                 }
             }
             item { Text("Настройки плеера", style = T.h2, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)) }
+            item(key = "set:player") {
+                val t = tick // re-read values after a change
+                val kodik = Prefs.player == cc.animeon.tv.data.PlayerSource.KODIK
+                SettingRow(
+                    "Плеер", if (kodik) "Kodik" else if (Session.loggedIn) "AnimeOn" else "AnimeOn · без входа — Kodik",
+                    { panel = "player" }, Modifier.memo(mem, "set:player").testTag("set:player"),
+                )
+            }
             item(key = "set:skip") {
                 val t = tick // re-read values after a change
                 SettingRow("Автопропуск опенинга и эндинга", if (Prefs.autoSkip) "Вкл" else "Выкл",
@@ -473,6 +481,30 @@ fun ProfileScreen(app: AppState) {
             "subs" -> SidePanel("Субтитры по умолчанию", { panel = null }) {
                 items(listOf("" to "Выключены", "ru" to "Русские", "en" to "Английские")) { (k, l) ->
                     OptionItem(l, Prefs.subtitles == k, { Prefs.subtitles = k; panel = null; tick++ }, requestFocus = Prefs.subtitles == k)
+                }
+            }
+            "player" -> SidePanel("Плеер", { panel = null }) {
+                item {
+                    OptionItem(
+                        "AnimeOn", Prefs.player == cc.animeon.tv.data.PlayerSource.ANIMEON, { Prefs.player = cc.animeon.tv.data.PlayerSource.ANIMEON; panel = null; tick++ },
+                        Modifier.testTag("set:player:animeon"), sub = "Плеер сайта, нужен вход · нет серии — Kodik",
+                        requestFocus = Prefs.player == cc.animeon.tv.data.PlayerSource.ANIMEON,
+                    )
+                }
+                item {
+                    OptionItem(
+                        "Kodik", Prefs.player == cc.animeon.tv.data.PlayerSource.KODIK, { Prefs.player = cc.animeon.tv.data.PlayerSource.KODIK; panel = null; tick++ },
+                        Modifier.testTag("set:player:kodik"), sub = "Работает без входа в аккаунт",
+                        requestFocus = Prefs.player == cc.animeon.tv.data.PlayerSource.KODIK,
+                    )
+                }
+                item {
+                    Text(
+                        "AnimeOn — собственный плеер сайта: качество до 1080p и смена озвучки без перезагрузки, но только " +
+                            "после входа в аккаунт. Kodik открывается и без входа. Если в выбранном плеере серии нет, " +
+                            "включится другой. Сменить плеер можно и во время просмотра — кнопкой рядом с «Озвучка».",
+                        style = T.small, color = C.Text2, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp),
+                    )
                 }
             }
             "diag" -> DiagnosticsPanel { panel = null }

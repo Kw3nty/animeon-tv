@@ -7,7 +7,8 @@ screenshots, logcat, crash/ANR info and frame stats into a report.
 
 Usage:  python tools/e2e.py [--no-install] [--keep-data] [--apk PATH] [--only a,b] [--skip a,b]
 Result: e2e/<timestamp>/report.md (+ report.json, *.png, sheet.jpg, logcat.txt); exit code 0 = all passed.
-Steps:  home, rows, search, catalog, schedule, nav, guest, login, lists, history, player, sync, stats, logout
+Steps:  home, rows, search, catalog, schedule, nav, guest, guestplay, diag, login, lists, history, player, sync,
+        stats, logout
 """
 import argparse, datetime, http.cookiejar, json, os, re, subprocess, sys, time, traceback
 import urllib.error, urllib.request
@@ -16,7 +17,7 @@ import xml.etree.ElementTree as ET
 ADB = r'D:\AndroidDev\sdk\platform-tools\adb.exe'
 SERIAL = os.environ.get('E2E_SERIAL', 'emulator-5554')
 PKG = 'cc.animeon.tv'
-ROOT = r'D:\AnimeON TV\AnimeOnTV'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the repository (tools/ is in its root)
 APK = os.path.join(ROOT, r'app\build\outputs\apk\debug\app-debug.apk')
 SECRETS = r'D:\AndroidDev\secrets\test-account.json'
 API = 'https://animeon.cc'
@@ -562,9 +563,92 @@ def s_guest():
     return 'login required screen shown' if guest else 'already logged in (lists visible)'
 
 
-def s_login():
+def s_guestplay():
+    """A guest watches through Kodik (the site's own player needs an account): play, the "Плеер" panel, the voice panel."""
+    if not CTX.get('was_guest', True):
+        return 'logged in - skipped'
+    res = CTX.setdefault('guestplay_res', [])
+    sh(f'am start -W -a android.intent.action.VIEW -d animeon://anime/{SLUG} -p {PKG}')
+    ns = wait_for(lambda ns: find(ns, rid='details:play'), 25, what='details play button')
+    focus_to(tag('details:play'), what='play button')
+    adb('logcat', '-c')
+    key('DPAD_CENTER', 2.0)
+    end = time.time() + 15
+    while 'PlayerActivity' not in top_activity() and time.time() < end:
+        time.sleep(1)
+    assert 'PlayerActivity' in top_activity(), f'player did not open (top: {top_activity()})'
+    st = wait_state(lambda s: s.get('playing') == 'true' and int(s.get('pos', 0)) > 0, 60, 'guest playback start')
+    assert st['src'] == 'classic', f'a guest must get the Kodik source, got {st["src"]}'
+    p0 = int(st['pos'])
+    time.sleep(8)
+    st = wait_state(lambda s: int(s.get('pos', 0)) > p0, 20, 'position advance')
+    adv = (int(st['pos']) - p0) / 1000
+    assert adv >= 4, f'guest playback too slow: +{adv:.1f}s'
+    shot('guest_player')
+    res.append(f'guest plays ep={st["ep"]} voice={st["voice"]} src={st["src"]} (+{adv:.1f}s)')
+    # "Плеер" panel: Kodik is the current one, AnimeOn asks for an account
+    show_controls()
+    assert player_focus_to('player:source'), f'player button not reached (focus {last_focus()})'
+    key('DPAD_CENTER', 1.2)
+    assert last_line('panel ') == 'source', f'player panel did not open (panel={last_line("panel ")})'
+    assert last_focus() == 'opt:kodik', f'player panel: focus {last_focus()} (expected opt:kodik)'
+    shot('guest_player_panel')
+    key('BACK', 1.2)
+    assert last_line('panel ') == 'none' and last_focus() == 'player:source', f'after the panel: focus {last_focus()}'
+    res.append('player panel: Kodik current, focus back on player:source')
+    for _ in range(4):
+        if 'PlayerActivity' not in top_activity():
+            break
+        key('BACK', 1.2)
+    assert 'PlayerActivity' not in top_activity(), 'player did not close with BACK'
+    wait_for(lambda ns: find(ns, rid='details:play'), 15, what='details after player')
+    return '; '.join(res)
+
+
+def s_diag():
+    """Connection check: every step is announced while it runs, the result has no failed line."""
     goto_tab('Profile')
-    ns = wait_for(lambda ns: find(ns, rid='profile:login') or find(ns, rid='profile:logout'), 10, what='profile')
+    wait_for(lambda ns: find(ns, rid='set:q'), 10, what='settings')
+    focus_to(tag('set:diag'), search='DPAD_DOWN', what='diagnostics setting')
+    adb('logcat', '-c')
+    key('DPAD_CENTER', 0.3)
+    shot('diag_running')
+    end = time.time() + 60
+    while time.time() < end and last_line('diag done ') is None:
+        time.sleep(0.5)
+    done = last_line('diag done ')
+    assert done, 'the connection check did not finish in 60 s'
+    runs = [l.split('diag run ', 1)[1] for l in e2e_lines() if 'diag run ' in l]
+    r = kv(done)
+    time.sleep(1.0)
+    ns = wait_for(lambda ns: find(ns, rid='diag:rerun'), 10, what='diagnostics panel')
+    rows = [n for n in ns if n.rid == 'diag:row']
+    head = ' | '.join(n.text for n in ns if n.text and inside(n.b, find(ns, rid='diag:rerun').b))
+    shot('diag_done')
+    key('BACK', 1.0)
+    assert len(runs) >= 4, f'only {len(runs)} steps were announced: {runs}'
+    assert [x.split('/')[0] for x in runs] == [str(i) for i in range(len(runs))], f'progress is not step by step: {runs}'
+    assert r.get('pending') == '0' and int(r.get('total', 0)) == len(runs), f'unfinished lines: {done}'
+    assert r.get('fail') == '0', f'failed checks: {done}'
+    assert 'Проверить снова' in head, f'the panel did not return to "check again": {head}'
+    assert len(rows) >= 4, f'only {len(rows)} result rows on screen'
+    return f'{len(runs)} steps one by one ({", ".join(x.split(" ", 1)[1] for x in runs)}); result {done}; header "{head}"'
+
+
+def profile_top():
+    """Opens the profile tab at its top: the tab remembers its scroll position, and the account card may be above it."""
+    goto_tab('Profile')
+    ns = None
+    for _ in range(14):
+        ns = dump()
+        if ns and (find(ns, rid='profile:login') or find(ns, rid='profile:logout')):
+            return ns
+        key('DPAD_UP', 0.4)
+    raise AssertionError(f'profile: the account card is not on screen; screen: {texts(ns)[:200]}')
+
+
+def s_login():
+    ns = profile_top()
     if find(ns, rid='profile:logout'):
         return 'already logged in - skipped'
     focus_to(tag('profile:login'), what='login button')
@@ -667,6 +751,30 @@ def s_player():
     show_controls()
     shot('player_controls')
     res.append('controls shown, focus ' + str(last_focus()))
+    # "Плеер" panel: the same episode through Kodik and back in the site's own player, from the same place
+    if st['src'] == 'vod':
+        for want, move, opt in (('classic', 'DPAD_DOWN', 'opt:kodik'), ('vod', 'DPAD_UP', 'opt:animeon')):
+            pos0 = int(last_state()['pos'])
+            assert player_focus_to('player:source'), f'player button not reached (focus {last_focus()})'
+            key('DPAD_CENTER', 1.2)
+            assert last_line('panel ') == 'source', f'player panel did not open (panel={last_line("panel ")})'
+            key(move, 0.6)
+            assert last_focus() == opt, f'player panel: focus {last_focus()} (expected {opt})'
+            if want == 'classic':
+                shot('player_source_panel')
+            key('DPAD_CENTER', 2.0)
+            try:
+                s2 = wait_state(lambda s: s.get('src') == want and s.get('playing') == 'true', 45, f'switch to {want}')
+            except AssertionError:
+                if want != 'classic' or CTX.get('kodik', 4) >= 4:
+                    raise
+                res.append('player -> Kodik: its CDN is unreachable (external)')
+                CTX['player_warn'] = True
+                show_controls()
+                continue
+            assert int(s2['pos']) >= pos0 - 3000, f'{want}: restarted at {s2["pos"]} ms instead of ~{pos0} ms'
+            res.append(f'player -> {"Kodik" if want == "classic" else "AnimeOn"} at {int(s2["pos"]) // 1000}s (was {pos0 // 1000}s)')
+            show_controls()
     # voice panel -> another voice
     if player_focus_to('player:voice'):
         key('DPAD_CENTER', 1.2)
@@ -826,8 +934,7 @@ def s_stats():
 
 
 def s_logout():
-    goto_tab('Profile')
-    ns = wait_for(lambda ns: find(ns, rid='profile:logout') or find(ns, rid='profile:login'), 10, what='profile')
+    ns = profile_top()
     if find(ns, rid='profile:login'):
         return 'not logged in - skipped'
     focus_to(tag('profile:logout'), what='logout button')
@@ -839,7 +946,8 @@ def s_logout():
 
 STEPS = [
     ('home', s_home), ('rows', s_rows), ('search', s_search), ('catalog', s_catalog), ('schedule', s_schedule), ('nav', s_nav),
-    ('guest', s_guest), ('login', s_login), ('lists', s_lists), ('history', s_history), ('player', s_player),
+    ('guest', s_guest), ('guestplay', s_guestplay), ('diag', s_diag),
+    ('login', s_login), ('lists', s_lists), ('history', s_history), ('player', s_player),
     ('sync', s_sync), ('stats', s_stats), ('logout', s_logout),
 ]
 

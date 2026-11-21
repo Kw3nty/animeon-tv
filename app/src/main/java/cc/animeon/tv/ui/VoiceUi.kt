@@ -38,7 +38,13 @@ private val Gold = Color(0xFFFBBF24)
 /** Line at the top of a voice panel explaining the favourites. */
 @Composable
 fun FavVoicesHint() {
-    if (!Session.loggedIn) return
+    if (!Session.loggedIn) {
+        Text(
+            "Без входа видео идёт через плеер Kodik. Озвучки с пометкой «нужен вход» есть только в плеере AnimeOn",
+            style = T.small, color = C.Text2, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+        )
+        return
+    }
     val n = FavVoices.list.size
     Text(
         if (n > 0) "Любимые: $n из ${FavVoices.limit} — включается первая, у которой есть серия. ☆ справа — добавить или убрать, ↑ — сделать первой"

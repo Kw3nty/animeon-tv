@@ -96,6 +96,11 @@ object Prefs {
         get() = sp.getInt("quality", 0)
         set(v) = sp.edit().putInt("quality", v).apply()
 
+    /** Preferred player: [PlayerSource.ANIMEON] (the site's own; needs an account) or [PlayerSource.KODIK]. */
+    var player: String
+        get() = if (sp.getString("player", "") == PlayerSource.KODIK) PlayerSource.KODIK else PlayerSource.ANIMEON
+        set(v) = sp.edit().putString("player", v).apply()
+
     var heroVideo: Boolean
         get() = sp.getBoolean("heroVideo", true)
         set(v) = sp.edit().putBoolean("heroVideo", v).apply()

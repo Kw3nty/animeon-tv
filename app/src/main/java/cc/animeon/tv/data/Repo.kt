@@ -376,9 +376,8 @@ object Repo {
             if (src.isNotEmpty()) q[h] = Net.abs(src)
         }
         if (q.isEmpty()) throw ApiException(404, "Поток недоступен")
-        val pref = Prefs.quality
-        val pick = if (pref > 0) q.keys.filter { it <= pref }.maxOrNull() ?: q.firstKey() else q.lastKey()
-        return Stream(url = q[pick]!!, source = "classic", qualities = q, skips = parseSkips(o))
+        // the site passes Kodik's skip marks on without saying which is the opening and which the ending
+        return Stream(url = q.getValue(pickQuality(q.keys)), source = "classic", qualities = q, skips = Kodik.named(parseSkips(o)))
     }
 
     private fun parseSkips(o: JSONObject): List<SkipSeg> =

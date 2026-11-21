@@ -15,6 +15,9 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import cc.animeon.tv.data.Details
+import cc.animeon.tv.data.Kodik
+import cc.animeon.tv.data.NetErrors
+import cc.animeon.tv.data.PlayerSource
 import cc.animeon.tv.data.Prefs
 import cc.animeon.tv.data.Repo
 import cc.animeon.tv.data.Session
@@ -99,7 +102,8 @@ class PlayerController(
     ).also { it.onPresence = { reason -> askPresence(reason) } }
 
     val title: String get() = details?.anime?.title ?: ""
-    val episodes: List<Int> get() = voice?.episodes?.sorted() ?: emptyList()
+    /** Episodes of the current voice that can be opened now (a guest: the ones Kodik has). */
+    val episodes: List<Int> get() = voice?.let { PlayerSource.episodes(it).ifEmpty { it.episodes } }?.sorted() ?: emptyList()
     val nextEpisode: Int? get() = episodes.firstOrNull { it > episode }
     val prevEpisode: Int? get() = episodes.lastOrNull { it < episode }
 
@@ -133,7 +137,8 @@ class PlayerController(
             // the data source already retried network errors (QuickRetryPolicy) - a fresh re-resolve only helps for expired links
             val netDown = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                 e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-            if (!retried && !netDown) {
+            // ... or for Kodik, where the other route (direct / through the site) may name a server that answers
+            if (!retried && (!netDown || stream?.source == PlayerSource.CLASSIC)) {
                 retried = true
                 val pos = player.currentPosition
                 load(episode, voice?.name ?: "", pos / 1000, fresh = true)
@@ -174,9 +179,15 @@ class PlayerController(
         loadJob = scope.launch {
             try {
                 val d = details ?: Repo.details(slug.ifEmpty { animeId }).also { details = it }
-                val v = d.voices.firstOrNull { it.name == voiceName && ep in it.episodes }
-                    ?: d.voices.firstOrNull { it.name == Prefs.voiceFor(d.anime.id) && ep in it.episodes }
-                    ?: cc.animeon.tv.data.FavVoices.best(d.voices, ep)
+                // a guest only gets what Kodik has: the asked voice when it can be opened, then any voice that can;
+                // when none can, the asked one is kept and the error screen offers to log in
+                fun ok(x: Voice) = PlayerSource.playable(x, ep)
+                val asked = d.voices.firstOrNull { it.name == voiceName && ep in it.episodes }
+                val v = asked?.takeIf { ok(it) }
+                    ?: d.voices.firstOrNull { it.name == Prefs.voiceFor(d.anime.id) && ok(it) }
+                    ?: cc.animeon.tv.data.FavVoices.best(d.voices, ep)?.takeIf { ok(it) }
+                    ?: d.voices.firstOrNull { ok(it) }
+                    ?: asked
                     ?: d.voices.firstOrNull { ep in it.episodes }
                     ?: throw IllegalStateException("Серия $ep недоступна")
                 voice = v
@@ -215,40 +226,77 @@ class PlayerController(
         }
     }
 
-    private suspend fun resolve(d: Details, v: Voice, ep: Int, fresh: Boolean): Stream {
-        var last: Exception? = null
-        if (ep in v.vodEpisodes) {
+    /** The site's own player; without multi-audio when the multi-audio stream fails. */
+    private suspend fun resolveVod(d: Details, v: Voice, ep: Int): Stream =
+        try {
+            Repo.resolveVod(d.anime.id, ep, v.name, true)
+        } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e)
+            Log.w(tag, "vod multi failed: $e")
+            Repo.resolveVod(d.anime.id, ep, v.name, false)
+        }
+
+    /** How the Kodik stream that is playing was resolved: straight from Kodik or through the site. */
+    private var kodikDirect = true
+
+    /**
+     * Kodik: straight from its embed page first. Kodik hands out a video server for the network that asks; through
+     * the site that is the site's server, not this TV, and such a server may be unreachable from here. The site
+     * (accounts only) is the fallback, and a retry after a playback failure ([fresh]) starts with the other route.
+     */
+    private suspend fun resolveKodik(d: Details, v: Voice, ep: Int, link: String, fresh: Boolean): Stream {
+        val site = Session.loggedIn
+        val directFirst = !(fresh && site && kodikDirect)
+        var first: Exception? = null
+        for (direct in if (site) listOf(directFirst, !directFirst) else listOf(true)) {
             try {
-                return Repo.resolveVod(d.anime.id, ep, v.name, true)
-            } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e);
-                last = e
-                Log.w(tag, "vod multi failed: $e")
-            }
-            try {
-                return Repo.resolveVod(d.anime.id, ep, v.name, false)
-            } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e);
-                last = e
+                val s = if (direct) Kodik.resolve(link) else Repo.resolveClassic(d.anime.id, ep, v.name, link, fresh)
+                kodikDirect = direct
+                Log.i("AnimeOnE2E", "kodik via=${if (direct) "direct" else "site"} host=${runCatching { java.net.URI(s.url).host }.getOrNull()}")
+                return s
+            } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e)
+                if (first == null) first = e
+                Log.w(tag, "kodik ${if (direct) "direct" else "through the site"} failed: $e")
             }
         }
-        val link = v.classicLinks[ep]
-        if (link != null) {
+        throw first ?: IllegalStateException("Поток недоступен")
+    }
+
+    private suspend fun resolve(d: Details, v: Voice, ep: Int, fresh: Boolean): Stream {
+        var last: Exception? = null
+        // the preferred player first ("Плеер" setting), the other one when it fails or lacks the episode
+        for (src in PlayerSource.order(v, ep)) {
             try {
-                val s = Repo.resolveClassic(d.anime.id, ep, v.name, link, fresh)
+                if (src == PlayerSource.VOD) return resolveVod(d, v, ep)
+                val s = resolveKodik(d, v, ep, v.classicLinks.getValue(ep), fresh)
                 classicQuality = s.qualities.entries.firstOrNull { it.value == s.url }?.key ?: 0
                 return s
-            } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e);
+            } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e)
                 last = e
+                Log.w(tag, "$src failed: $e")
             }
         }
         val code = (last as? cc.animeon.tv.data.ApiException)?.code
-        if (code == 401) needLogin = true
+        // nothing to try for a guest: the episode is only in the site's own player
+        val guestOnly = last == null && !Session.loggedIn && ep in v.vodEpisodes
+        if (code == 401 || guestOnly) needLogin = true
         throw IllegalStateException(
-            when (code) {
-                401 -> "Эта серия доступна только после входа в аккаунт"
-                403 -> "Доступ к серии ограничен: ${last?.message}"
-                else -> last?.message ?: "Поток недоступен"
+            when {
+                guestOnly -> "Эта серия есть только в плеере AnimeOn — войдите в аккаунт или выберите другую озвучку"
+                code == 401 -> "Эта серия доступна только после входа в аккаунт"
+                code == 403 -> "Доступ к серии ограничен: ${last?.message}"
+                last != null -> NetErrors.friendly(last)
+                else -> "Поток недоступен"
             }
         )
+    }
+
+    /** "Плеер" panel: remembers the player and reopens this episode in it from the same place. */
+    fun switchSource(pref: String) {
+        Prefs.player = pref
+        val v = voice ?: return
+        val want = PlayerSource.first(v, episode) ?: return
+        if (want == stream?.source && error == null) return
+        load(episode, v.name, player.currentPosition.coerceAtLeast(0) / 1000)
     }
 
     /** Selects the audio track matching the chosen voice in multi-audio streams. */
@@ -320,8 +368,14 @@ class PlayerController(
         player.playWhenReady = true
     }
 
-    /** Changes the voice: switches the audio track if the current stream already contains it, otherwise reloads. */
-    fun switchVoice(v: Voice) {
+    /**
+     * Changes the voice: switches the audio track if the current stream already contains it, otherwise reloads.
+     * Returns a message when the voice cannot be opened (a guest and a voice of the site's own player).
+     */
+    fun switchVoice(v: Voice): String? {
+        if (!Session.loggedIn && (PlayerSource.episodes(v).isEmpty() || (episode in v.episodes && !PlayerSource.playable(v, episode)))) {
+            return "«${v.label}» есть только в плеере AnimeOn — нужен вход в аккаунт"
+        }
         val opt = audioOptions().firstOrNull { it.group.getTrackFormat(it.index).label == v.name }
         if (opt != null && stream?.source == "vod" && episode in v.vodEpisodes) {
             voice = v
@@ -330,11 +384,13 @@ class PlayerController(
             selectTrack(opt)
             Prefs.setVoiceFor(animeId, v.name)
             Prefs.lastVoice = v.name
-            return
+            return null
         }
-        val ep = if (episode in v.episodes) episode else v.episodes.minOrNull() ?: return
+        val eps = PlayerSource.episodes(v)
+        val ep = if (episode in eps) episode else eps.minOrNull() ?: return null
         val pos = if (ep == episode) player.currentPosition / 1000 else 0
         load(ep, v.name, pos)
+        return null
     }
 
     fun togglePlay() {

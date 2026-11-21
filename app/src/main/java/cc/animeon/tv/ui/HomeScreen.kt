@@ -306,14 +306,17 @@ suspend fun pickStart(d: cc.animeon.tv.data.Details): Triple<Int, String, Long>?
     if (d.voices.isEmpty() || d.episodes.isEmpty()) return null
     val h = if (Session.loggedIn) cc.animeon.tv.data.attempt { Repo.historyFor(d.anime.id) }.getOrNull() else null
     val saved = Prefs.voiceFor(d.anime.id)
-    val voice = d.voices.firstOrNull { it.name == h?.translation } ?: d.voices.firstOrNull { it.name == saved }
-        ?: cc.animeon.tv.data.FavVoices.best(d.voices)
-        ?: d.voices.firstOrNull { it.name == Prefs.lastVoice && it.episodes.isNotEmpty() } ?: d.voices.first()
-    if (h != null && h.episode in voice.episodes) {
+    // a guest watches through Kodik: only the voices (and episodes) it has
+    val pool = cc.animeon.tv.data.PlayerSource.voices(d.voices)
+    val voice = pool.firstOrNull { it.name == h?.translation } ?: pool.firstOrNull { it.name == saved }
+        ?: cc.animeon.tv.data.FavVoices.best(pool)
+        ?: pool.firstOrNull { it.name == Prefs.lastVoice && it.episodes.isNotEmpty() } ?: pool.first()
+    val eps = cc.animeon.tv.data.PlayerSource.episodes(voice).ifEmpty { voice.episodes }
+    if (h != null && h.episode in eps) {
         return Triple(h.episode, voice.name, h.position)
     }
     val localEp = Prefs.lastEp(d.anime.id)
-    if (localEp > 0 && localEp in voice.episodes) return Triple(localEp, voice.name, Prefs.localPos(d.anime.id, localEp))
-    val ep = voice.episodes.minOrNull() ?: return null
+    if (localEp > 0 && localEp in eps) return Triple(localEp, voice.name, Prefs.localPos(d.anime.id, localEp))
+    val ep = eps.minOrNull() ?: return null
     return Triple(ep, voice.name, 0L)
 }
