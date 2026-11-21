@@ -121,7 +121,7 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
     <td width="50%"><img src="docs/media/screens/player-voices.jpg" alt="Dubs"></td>
   </tr>
   <tr>
-    <td align="center"><b>Player</b> — episodes, dub, subtitles, quality, speed</td>
+    <td align="center"><b>Player</b> — episodes, dub, player choice, subtitles, quality, speed</td>
     <td align="center"><b>Dubs</b> — favorites ★ are picked automatically</td>
   </tr>
   <tr>
@@ -148,6 +148,22 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
     <td align="center"><b>History</b> — progress for every episode</td>
     <td align="center"><b>Together</b> — watch-party rooms and the shared stream</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/screens/player-source.jpg" alt="Player choice"></td>
+    <td width="50%"><img src="docs/media/screens/settings-mirror.jpg" alt="Site mirror"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Player choice</b> — AnimeOn or Kodik; Kodik plays without logging in</td>
+    <td align="center"><b>Site mirror</b> — three addresses to pick from, or your own</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/screens/diagnostics-progress.jpg" alt="Connection diagnostics: check in progress"></td>
+    <td width="50%"><img src="docs/media/screens/diagnostics.jpg" alt="Connection diagnostics: result"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Connection diagnostics</b> — step by step: counter, progress bar and spinner</td>
+    <td align="center"><b>Check result</b> — an icon and a plain explanation for every step</td>
+  </tr>
 </table>
 
 <details>
@@ -169,7 +185,7 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
   </tr>
   <tr>
     <td align="center"><b>Sorting</b> — by popularity, rating, date</td>
-    <td align="center"><b>Settings</b> — auto-skip, site mirror, diagnostics</td>
+    <td align="center"><b>Settings</b> — player, auto-skip, site mirror, diagnostics</td>
   </tr>
 </table>
 

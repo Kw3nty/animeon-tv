@@ -121,7 +121,7 @@
     <td width="50%"><img src="docs/media/screens/player-voices.jpg" alt="Озвучки"></td>
   </tr>
   <tr>
-    <td align="center"><b>Плеер</b> — серии, озвучка, субтитры, качество, скорость</td>
+    <td align="center"><b>Плеер</b> — серии, озвучка, выбор плеера, субтитры, качество, скорость</td>
     <td align="center"><b>Озвучки</b> — любимые ★ выбираются автоматически</td>
   </tr>
   <tr>
@@ -148,6 +148,22 @@
     <td align="center"><b>История</b> — прогресс по каждой серии</td>
     <td align="center"><b>Вместе</b> — комнаты совместного просмотра и общий эфир</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/screens/player-source.jpg" alt="Выбор плеера"></td>
+    <td width="50%"><img src="docs/media/screens/settings-mirror.jpg" alt="Зеркало сайта"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Выбор плеера</b> — AnimeOn или Kodik; через Kodik можно смотреть без входа</td>
+    <td align="center"><b>Зеркало сайта</b> — три адреса на выбор или своё зеркало</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/screens/diagnostics-progress.jpg" alt="Диагностика подключения: идёт проверка"></td>
+    <td width="50%"><img src="docs/media/screens/diagnostics.jpg" alt="Диагностика подключения: результат"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Диагностика подключения</b> — проверка по шагам: счётчик, полоса и индикатор</td>
+    <td align="center"><b>Результат проверки</b> — свой значок и пояснение у каждого шага</td>
+  </tr>
 </table>
 
 <details>
@@ -169,7 +185,7 @@
   </tr>
   <tr>
     <td align="center"><b>Сортировка</b> — по популярности, рейтингу, дате</td>
-    <td align="center"><b>Настройки</b> — автопропуск, зеркало сайта, диагностика</td>
+    <td align="center"><b>Настройки</b> — плеер, автопропуск, зеркало сайта, диагностика</td>
   </tr>
 </table>
 
