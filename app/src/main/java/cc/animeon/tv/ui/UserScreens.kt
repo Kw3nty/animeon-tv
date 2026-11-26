@@ -198,6 +198,8 @@ fun ListsScreen(app: AppState) {
         state = s.grid,
         mem = s.mem,
         onOpen = { app.open(Route.Details(it.key)) },
+        // every card here is in the list named by the selected chip
+        marks = false,
         subtitle = { a ->
             val e = entries?.firstOrNull { it.anime.key == a.key }
             when {

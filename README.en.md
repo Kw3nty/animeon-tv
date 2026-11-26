@@ -83,6 +83,7 @@
 
 ### 📚 Lists and history
 - “My lists” by status, just like on the site, synced with your account;
+- colored list marks on posters (Watching, Planned, Completed, On hold, Dropped) in the catalog, search and on Home;
 - long-press OK on a card for a menu: open, move to another list, remove;
 - watch history with per-episode progress.
 

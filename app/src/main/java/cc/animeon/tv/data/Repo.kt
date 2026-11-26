@@ -226,6 +226,7 @@ object Repo {
             JSONObject().put("anime_id", a.id).put("anime_url", a.slug).put("status", status)
                 .put("anime_title", a.title).put("anime_poster", a.poster)
         )
+        WatchMarks.set(a, status)
     }
 
     /** Removes the title from all lists: the site sends status "none" and answers {"deleted": true}. */
@@ -234,6 +235,7 @@ object Repo {
             "/api/user/watchlist",
             JSONObject().put("anime_id", a.id).put("anime_url", a.slug).put("status", "none")
         )
+        WatchMarks.set(a, null)
     }
 
     /**

@@ -322,6 +322,8 @@ fun AppRoot(state: AppState) {
         }
     }
     LaunchedEffect(Unit) { Repo.refreshMe() }
+    // the lists behind the marks on posters: after login / logout / a mirror change and when the app is back on screen
+    LaunchedEffect(Session.version, state.resumeTick) { cc.animeon.tv.data.WatchMarks.refresh() }
     // new version on GitHub Releases (silently nothing while the repository is private)
     LaunchedEffect(Unit) {
         delay(5000)

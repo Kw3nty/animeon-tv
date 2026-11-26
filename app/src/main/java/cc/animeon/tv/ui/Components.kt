@@ -295,6 +295,34 @@ fun Img(url: String?, modifier: Modifier = Modifier, scale: ContentScale = Conte
 }
 
 // ---------------------------------------------------------------- cards
+/** How a list looks on a poster: short name, colour (white text reads on it) and icon. */
+class MarkStyle(val label: String, val color: Color, val icon: ImageVector)
+
+private val markStyles = mapOf(
+    "watching" to MarkStyle("Смотрю", Color(0xFF15803D), Ic.Play),
+    "planned" to MarkStyle("В планах", Color(0xFF2563EB), Ic.Bookmark),
+    "completed" to MarkStyle("Просмотрено", Color(0xFF7C3AED), Ic.Check),
+    "on_hold" to MarkStyle("Отложено", Color(0xFFB45309), Ic.Pause),
+    "dropped" to MarkStyle("Брошено", Color(0xFFDC2626), Ic.Close),
+)
+
+fun markStyle(status: String?): MarkStyle? = markStyles[status]
+
+/** The mark of the user's list on a poster. */
+@Composable
+fun WatchMark(status: String, modifier: Modifier = Modifier) {
+    val s = markStyle(status) ?: return
+    Row(
+        modifier.testTag("mark:$status").clip(RoundedCornerShape(6.dp)).background(s.color)
+            .padding(start = 5.dp, end = 7.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(s.icon, null, Modifier.size(11.dp), tint = Color.White)
+        Spacer(Modifier.width(3.dp))
+        Text(s.label, style = T.smallBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 fun PosterCard(
     a: Anime,
@@ -304,6 +332,8 @@ fun PosterCard(
     badge: String? = null,
     subtitle: String? = null,
     onLongClick: (() -> Unit)? = null,
+    /** the mark of the user's list (off where the whole screen is one list) */
+    mark: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(if (width == Dp.Unspecified) modifier.fillMaxWidth() else modifier.width(width)) {
@@ -325,6 +355,8 @@ fun PosterCard(
             )
             if (a.rating > 0) RatingPill(a.rating, Modifier.align(Alignment.TopStart).padding(6.dp))
             if (badge != null) Pill(badge, Modifier.align(Alignment.TopEnd).padding(6.dp), bg = C.Accent, fg = Color.White)
+            val st = if (mark) cc.animeon.tv.data.WatchMarks.status(a) else null
+            if (st != null) WatchMark(st, Modifier.align(Alignment.BottomStart).padding(6.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(

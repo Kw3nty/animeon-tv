@@ -76,6 +76,7 @@ fun PosterGrid(
     onLong: ((Anime) -> Unit)? = null,
     footer: (LazyGridScope.() -> Unit)? = null,
     header: (LazyGridScope.() -> Unit)? = null,
+    marks: Boolean = true,
 ) {
     if (onNearEnd != null) {
         LaunchedEffect(state, items.size) {
@@ -108,6 +109,7 @@ fun PosterGrid(
                 subtitle = subtitle(a), badge = badge(a),
                 onLongClick = onLong?.let { f -> { f(a) } },
                 modifier = Modifier.memo(mem, "g:${a.key}"),
+                mark = marks,
             )
         }
         footer?.invoke(this)

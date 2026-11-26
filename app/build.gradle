@@ -16,8 +16,8 @@ android {
         applicationId 'cc.animeon.tv'
         minSdk 23
         targetSdk 35
-        versionCode 141
-        versionName '1.4.1'
+        versionCode 150
+        versionName '1.5.0'
         // self-update source: "owner/repo" on GitHub (empty string turns the updater off, e.g. for forks)
         buildConfigField 'String', 'UPDATE_REPO', '"Kw3nty/animeon-tv"'
         // GitHub API base; tests point it at a mock server: ./gradlew assembleDebug -PupdateApi=https://...
