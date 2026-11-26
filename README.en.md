@@ -11,27 +11,27 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img src="docs/media/readme/btn-download-en.png" height="48" alt="Download APK"></a>
+  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img src="docs/media/readme/btn-download-en.png" height="52" alt="Download APK"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img src="https://shieldcn.dev/github/release/Kw3nty/animeon-tv.svg?mode=dark&variant=outline&size=sm&label=version&color=8b5cf6&split=true" height="28" alt="Version"></a>
-  <a href="https://github.com/Kw3nty/animeon-tv/actions/workflows/build.yml"><img src="https://shieldcn.dev/github/ci/Kw3nty/animeon-tv.svg?workflow=build.yml&mode=dark&variant=outline&size=sm&label=Build&split=true" height="28" alt="Build"></a>
-  <img src="docs/media/readme/badge-androidtv.png" height="28" alt="Android TV 6.0+">
-  <img src="docs/media/readme/badge-kotlin.png" height="28" alt="Kotlin 2.0">
-  <img src="docs/media/readme/badge-compose.png" height="28" alt="Compose for TV 1.0">
-  <img src="docs/media/readme/badge-media3.png" height="28" alt="Media3 1.8">
-  <a href="LICENSE"><img src="docs/media/readme/badge-license-en.png" height="28" alt="License MIT"></a>
-  <img src="docs/media/readme/badge-noads-en.png" height="28" alt="Ads & trackers: none">
-  <a href="#support-the-project"><img src="docs/media/readme/badge-donate-en.png" height="28" alt="Donate USDT"></a>
+  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img src="https://shieldcn.dev/github/release/Kw3nty/animeon-tv.svg?mode=dark&variant=outline&size=sm&label=version&color=8b5cf6&split=true" height="32" alt="Version"></a>
+  <a href="https://github.com/Kw3nty/animeon-tv/actions/workflows/build.yml"><img src="https://shieldcn.dev/github/ci/Kw3nty/animeon-tv.svg?workflow=build.yml&mode=dark&variant=outline&size=sm&label=Build&split=true" height="32" alt="Build"></a>
+  <img src="docs/media/readme/badge-androidtv.png" height="32" alt="Android TV 6.0+">
+  <img src="docs/media/readme/badge-kotlin.png" height="32" alt="Kotlin 2.0">
+  <img src="docs/media/readme/badge-compose.png" height="32" alt="Compose for TV 1.0">
+  <img src="docs/media/readme/badge-media3.png" height="32" alt="Media3 1.8">
+  <a href="LICENSE"><img src="docs/media/readme/badge-license-en.png" height="32" alt="License MIT"></a>
+  <img src="docs/media/readme/badge-noads-en.png" height="32" alt="Ads & trackers: none">
+  <a href="#support-the-project"><img src="docs/media/readme/badge-donate-en.png" height="32" alt="Donate USDT"></a>
 </p>
 
 <p align="center">
-  <a href="README.md"><img src="docs/media/readme/nav-ru.png" height="28" alt="Русский"></a>
-  <img src="docs/media/readme/nav-en-active.png" height="28" alt="English">
-  <a href="CHANGELOG.md"><img src="docs/media/readme/nav-changelog-en.png" height="28" alt="Changelog"></a>
-  <a href="docs/FEATURES.md"><img src="docs/media/readme/nav-features-en.png" height="28" alt="All features (RU)"></a>
-  <a href="docs/ARCHITECTURE.md"><img src="docs/media/readme/nav-arch-en.png" height="28" alt="Architecture (RU)"></a>
+  <a href="README.md"><img src="docs/media/readme/nav-ru.png" height="32" alt="Русский"></a>
+  <img src="docs/media/readme/nav-en-active.png" height="32" alt="English">
+  <a href="CHANGELOG.md"><img src="docs/media/readme/nav-changelog-en.png" height="32" alt="Changelog"></a>
+  <a href="docs/FEATURES.md"><img src="docs/media/readme/nav-features-en.png" height="32" alt="All features (RU)"></a>
+  <a href="docs/ARCHITECTURE.md"><img src="docs/media/readme/nav-arch-en.png" height="32" alt="Architecture (RU)"></a>
 </p>
 
 <p align="center">
@@ -59,12 +59,14 @@
 <a id="features"></a>
 <p><img src="docs/media/readme/h-features-en.png" width="100%" alt="Features"></p>
 
-<p><img src="docs/media/readme/sub-home-en.png" height="32" alt="Home"></p>
+<p><img src="docs/media/readme/sub-home-en.png" height="38" alt="Home"></p>
+
 - featured banner from the site, Continue watching with per-episode progress, and curated rows;
 - a Watch Next row and an “AnimeOn TV” channel right on the Android TV home screen;
 - pressing the current menu item again scrolls the screen back to the top.
 
-<p><img src="docs/media/readme/sub-search-en.png" height="32" alt="Search, catalog, schedule"></p>
+<p><img src="docs/media/readme/sub-search-en.png" height="38" alt="Search, catalog, schedule"></p>
+
 - search by title in Russian, English or Japanese, plus a “Popular now” row;
 - voice search: the remote’s mic or search button opens it right inside the app;
 - Android TV global search finds titles from the app, and `animeon://anime/<slug>` links open the right title;
@@ -72,14 +74,16 @@
 - “Random anime” and “Picked for you” based on your lists and history;
 - release schedule for new episodes.
 
-<p><img src="docs/media/readme/sub-details-en.png" height="32" alt="Title page"></p>
+<p><img src="docs/media/readme/sub-details-en.png" height="38" alt="Title page"></p>
+
 - description, ratings, genres and airing status;
 - add to lists, move between lists or remove, plus your own rating;
 - franchise timeline: seasons, movies and OVAs in release order;
 - screenshots and trailer;
 - “Watch together”: rooms already watching this title, or a new room with your choice of episode, dub and access.
 
-<p><img src="docs/media/readme/sub-player-en.png" height="32" alt="Player"></p>
+<p><img src="docs/media/readme/sub-player-en.png" height="38" alt="Player"></p>
+
 - Media3 / ExoPlayer with HLS; Episodes, Dub, Player, Subtitles, Quality and Speed panels;
 - two players: AnimeOn (the site's own player, after login) and Kodik (works without an account) — chosen in settings or right while watching;
 - remembers your favorite dubs and resumes where you left off; progress syncs with the site;
@@ -87,24 +91,28 @@
 - remote media keys: ±30 s seeking, previous and next episode;
 - if a source is slow, a hint to switch the dub, and an error screen with Retry, Other dub and Log in.
 
-<p><img src="docs/media/readme/sub-lists-en.png" height="32" alt="Lists and history"></p>
+<p><img src="docs/media/readme/sub-lists-en.png" height="38" alt="Lists and history"></p>
+
 - “My lists” by status, just like on the site, synced with your account;
 - colored list marks on posters (Watching, Planned, Completed, On hold, Dropped) in the catalog, search and on Home;
 - long-press OK on a card for a menu: open, move to another list, remove;
 - watch history with per-episode progress.
 
-<p><img src="docs/media/readme/sub-together-en.png" height="32" alt="Watch together"></p>
+<p><img src="docs/media/readme/sub-together-en.png" height="38" alt="Watch together"></p>
+
 - synchronized viewing with friends: pause, seek and episode changes happen for everyone at once;
 - shared chat, reactions and stickers;
 - public and private rooms, joining by room code and invite code, “Already watching” and the “AnimeOn shared stream”;
 - choose who controls playback, plus auto-advance to the next episode.
 
-<p><img src="docs/media/readme/sub-profile-en.png" height="32" alt="Profile and settings"></p>
+<p><img src="docs/media/readme/sub-profile-en.png" height="38" alt="Profile and settings"></p>
+
 - log in with a QR code from your phone, or with email and password;
 - default player, auto-skip, auto-next, quality and subtitles;
 - site mirror selection and built-in connection diagnostics with step-by-step progress.
 
-<p><img src="docs/media/readme/sub-perf-en.png" height="32" alt="Fast even on weak TVs"></p>
+<p><img src="docs/media/readme/sub-perf-en.png" height="38" alt="Fast even on weak TVs"></p>
+
 - R8 and resource shrinking: the APK is under 5 MB;
 - a held remote key never outruns rendering — focus doesn’t “fly away”, and the grid recycles cards;
 - a lite mode for low-memory or slow-CPU TVs;
