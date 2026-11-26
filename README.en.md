@@ -11,23 +11,27 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/Download-APK-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
+  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img src="docs/media/readme/btn-download-en.png" height="48" alt="Download APK"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/Kw3nty/animeon-tv?label=version&color=7c4dff"></a>
-  <a href="https://github.com/Kw3nty/animeon-tv/actions/workflows/build.yml"><img alt="Build" src="https://github.com/Kw3nty/animeon-tv/actions/workflows/build.yml/badge.svg"></a>
-  <img alt="Android TV 6.0+" src="https://img.shields.io/badge/Android%20TV-6.0%2B-3DDC84?logo=androidtv&logoColor=white">
-  <img alt="Kotlin 2.0" src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="Compose for TV" src="https://img.shields.io/badge/Compose%20for%20TV-1.0-4285F4?logo=jetpackcompose&logoColor=white">
-  <img alt="Media3" src="https://img.shields.io/badge/Media3-1.8-FF6F00">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <img alt="No ads or trackers" src="https://img.shields.io/badge/ads%20%26%20trackers-none-success">
-  <a href="#support-the-project"><img alt="Donate: USDT" src="https://img.shields.io/badge/Donate-USDT-26A17B?logo=tether&logoColor=white"></a>
+  <a href="https://github.com/Kw3nty/animeon-tv/releases/latest"><img src="https://shieldcn.dev/github/release/Kw3nty/animeon-tv.svg?mode=dark&variant=outline&size=sm&label=version&color=8b5cf6&split=true" height="28" alt="Version"></a>
+  <a href="https://github.com/Kw3nty/animeon-tv/actions/workflows/build.yml"><img src="https://shieldcn.dev/github/ci/Kw3nty/animeon-tv.svg?workflow=build.yml&mode=dark&variant=outline&size=sm&label=Build&split=true" height="28" alt="Build"></a>
+  <img src="docs/media/readme/badge-androidtv.png" height="28" alt="Android TV 6.0+">
+  <img src="docs/media/readme/badge-kotlin.png" height="28" alt="Kotlin 2.0">
+  <img src="docs/media/readme/badge-compose.png" height="28" alt="Compose for TV 1.0">
+  <img src="docs/media/readme/badge-media3.png" height="28" alt="Media3 1.8">
+  <a href="LICENSE"><img src="docs/media/readme/badge-license-en.png" height="28" alt="License MIT"></a>
+  <img src="docs/media/readme/badge-noads-en.png" height="28" alt="Ads & trackers: none">
+  <a href="#support-the-project"><img src="docs/media/readme/badge-donate-en.png" height="28" alt="Donate USDT"></a>
 </p>
 
 <p align="center">
-  <a href="README.md">Русский</a> · <b>English</b> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/FEATURES.md">All features (RU)</a> · <a href="docs/ARCHITECTURE.md">Architecture (RU)</a>
+  <a href="README.md"><img src="docs/media/readme/nav-ru.png" height="28" alt="Русский"></a>
+  <img src="docs/media/readme/nav-en-active.png" height="28" alt="English">
+  <a href="CHANGELOG.md"><img src="docs/media/readme/nav-changelog-en.png" height="28" alt="Changelog"></a>
+  <a href="docs/FEATURES.md"><img src="docs/media/readme/nav-features-en.png" height="28" alt="All features (RU)"></a>
+  <a href="docs/ARCHITECTURE.md"><img src="docs/media/readme/nav-arch-en.png" height="28" alt="Architecture (RU)"></a>
 </p>
 
 <p align="center">
@@ -37,7 +41,8 @@
 > [!NOTE]
 > This is an unofficial client. The app does not host or distribute any video: it shows the catalog and sources of animeon.cc the same way a browser does. You can watch without logging in — through the Kodik player; the AnimeOn player, lists, history, ratings and watch parties require an AnimeON account. The interface is in Russian, like the site itself.
 
-## Contents
+<a id="contents"></a>
+<p><img src="docs/media/readme/h-contents-en.png" width="100%" alt="Contents"></p>
 
 - [Features](#features)
 - [Screenshots](#screenshots)
@@ -51,14 +56,15 @@
 - [Support the project](#support-the-project)
 - [License](#license)
 
-## Features
+<a id="features"></a>
+<p><img src="docs/media/readme/h-features-en.png" width="100%" alt="Features"></p>
 
-### 🏠 Home
+<p><img src="docs/media/readme/sub-home-en.png" height="32" alt="Home"></p>
 - featured banner from the site, Continue watching with per-episode progress, and curated rows;
 - a Watch Next row and an “AnimeOn TV” channel right on the Android TV home screen;
 - pressing the current menu item again scrolls the screen back to the top.
 
-### 🔎 Search, catalog, schedule
+<p><img src="docs/media/readme/sub-search-en.png" height="32" alt="Search, catalog, schedule"></p>
 - search by title in Russian, English or Japanese, plus a “Popular now” row;
 - voice search: the remote’s mic or search button opens it right inside the app;
 - Android TV global search finds titles from the app, and `animeon://anime/<slug>` links open the right title;
@@ -66,14 +72,14 @@
 - “Random anime” and “Picked for you” based on your lists and history;
 - release schedule for new episodes.
 
-### 📄 Title page
+<p><img src="docs/media/readme/sub-details-en.png" height="32" alt="Title page"></p>
 - description, ratings, genres and airing status;
 - add to lists, move between lists or remove, plus your own rating;
 - franchise timeline: seasons, movies and OVAs in release order;
 - screenshots and trailer;
 - “Watch together”: rooms already watching this title, or a new room with your choice of episode, dub and access.
 
-### ▶️ Player
+<p><img src="docs/media/readme/sub-player-en.png" height="32" alt="Player"></p>
 - Media3 / ExoPlayer with HLS; Episodes, Dub, Player, Subtitles, Quality and Speed panels;
 - two players: AnimeOn (the site's own player, after login) and Kodik (works without an account) — chosen in settings or right while watching;
 - remembers your favorite dubs and resumes where you left off; progress syncs with the site;
@@ -81,24 +87,24 @@
 - remote media keys: ±30 s seeking, previous and next episode;
 - if a source is slow, a hint to switch the dub, and an error screen with Retry, Other dub and Log in.
 
-### 📚 Lists and history
+<p><img src="docs/media/readme/sub-lists-en.png" height="32" alt="Lists and history"></p>
 - “My lists” by status, just like on the site, synced with your account;
 - colored list marks on posters (Watching, Planned, Completed, On hold, Dropped) in the catalog, search and on Home;
 - long-press OK on a card for a menu: open, move to another list, remove;
 - watch history with per-episode progress.
 
-### 👥 Watch together
+<p><img src="docs/media/readme/sub-together-en.png" height="32" alt="Watch together"></p>
 - synchronized viewing with friends: pause, seek and episode changes happen for everyone at once;
 - shared chat, reactions and stickers;
 - public and private rooms, joining by room code and invite code, “Already watching” and the “AnimeOn shared stream”;
 - choose who controls playback, plus auto-advance to the next episode.
 
-### 👤 Profile and settings
+<p><img src="docs/media/readme/sub-profile-en.png" height="32" alt="Profile and settings"></p>
 - log in with a QR code from your phone, or with email and password;
 - default player, auto-skip, auto-next, quality and subtitles;
 - site mirror selection and built-in connection diagnostics with step-by-step progress.
 
-### ⚡ Fast even on weak TVs
+<p><img src="docs/media/readme/sub-perf-en.png" height="32" alt="Fast even on weak TVs"></p>
 - R8 and resource shrinking: the APK is under 5 MB;
 - a held remote key never outruns rendering — focus doesn’t “fly away”, and the grid recycles cards;
 - a lite mode for low-memory or slow-CPU TVs;
@@ -106,7 +112,8 @@
 
 A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](docs/FEATURES.md).
 
-## Screenshots
+<a id="screenshots"></a>
+<p><img src="docs/media/readme/h-screenshots-en.png" width="100%" alt="Screenshots"></p>
 
 <table>
   <tr>
@@ -196,7 +203,8 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
   <img src="docs/media/player.gif" width="640" alt="Player: starting an episode, the control bar and picking a dub">
 </p>
 
-## Installation
+<a id="installation"></a>
+<p><img src="docs/media/readme/h-install-en.png" width="100%" alt="Installation"></p>
 
 1. Download `AnimeOnTV-<version>.apk` from [Releases](https://github.com/Kw3nty/animeon-tv/releases/latest).
 2. Copy it to your TV: via a USB stick, an app like *Send files to TV*, or over the network with `adb`.
@@ -215,21 +223,15 @@ adb install -r AnimeOnTV-1.2.9.apk
 > [!IMPORTANT]
 > An update installs over the old version only if both APKs are signed with the same key. If you built the APK yourself, uninstall the Releases version first (and vice versa). Lists, ratings and history live in your account and won't be lost.
 
-## Remote control
+<a id="remote-control"></a>
+<p><img src="docs/media/readme/h-remote-en.png" width="100%" alt="Remote control"></p>
 
-| Button | Action |
-|---|---|
-| ⬆️⬇️⬅️➡️ | move around; in the player ⬅️➡️ seek 10 seconds, ⬆️⬇️ show the control bar |
-| **OK** | open, select; in the player — pause and control bar, during an opening — skip it |
-| **OK** (hold) | card menu in “My lists”: open, move, remove |
-| **Back** | close a panel or go back; focus returns where you came from |
-| ⏯️ | pause / play |
-| ⏩ ⏪ | seek 30 seconds forward / back |
-| ⏭️ ⏮️ | next / previous episode |
-| 🎙️ / 🔍 | voice search inside the app |
-| **OK** again on the current menu tab | scroll the screen to the top |
+<p align="center">
+  <img src="docs/media/readme/remote-control-en.png" width="100%" alt="Android TV Remote Control">
+</p>
 
-## How it works
+<a id="how-it-works"></a>
+<p><img src="docs/media/readme/h-arch-en.png" width="100%" alt="How it works"></p>
 
 ```mermaid
 flowchart LR
@@ -253,7 +255,8 @@ flowchart LR
 
 More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Russian).
 
-## Privacy
+<a id="privacy"></a>
+<p><img src="docs/media/readme/h-privacy-en.png" width="100%" alt="Privacy"></p>
 
 - **No ads, analytics or trackers.** The app doesn't collect or send any data about you.
 - **Network:** only animeon.cc and its API, the Kodik player and source video CDNs, and YouTube for trailers. HTTPS only — cleartext traffic is disabled.
@@ -266,7 +269,8 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Russian).
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
-## Building from source
+<a id="building-from-source"></a>
+<p><img src="docs/media/readme/h-build-en.png" width="100%" alt="Building from source"></p>
 
 You need JDK 17 and the Android SDK (platform 35). The easiest way is to open the project in Android Studio.
 
@@ -289,7 +293,8 @@ On Windows use `gradlew.bat`. Release signing, project layout and emulator testi
 | Login QR | ZXing |
 | Build | Gradle 8.11, AGP 8.7, minSdk 23, targetSdk 35 |
 
-## FAQ
+<a id="faq"></a>
+<p><img src="docs/media/readme/h-faq-en.png" width="100%" alt="FAQ"></p>
 
 <details>
 <summary><b>An episode won't start, or “the source is responding slowly”</b></summary>
@@ -333,11 +338,13 @@ The interface is designed for a TV and a remote. The app will run on a phone, bu
 On a title page press **Watch together**, or open the **Together** tab → **Create room** and send your friend the room code. They can join from a TV (“Join by code”) or from the website.
 </details>
 
-## Contributing
+<a id="contributing"></a>
+<p><img src="docs/media/readme/h-contributing-en.png" width="100%" alt="Contributing"></p>
 
 Bug reports, ideas and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). The change history is in [CHANGELOG.md](CHANGELOG.md).
 
-## Support the project
+<a id="support-the-project"></a>
+<p><img src="docs/media/readme/h-donate-en.png" width="100%" alt="Support the project"></p>
 
 AnimeON TV is free and ad-free. If the app is useful to you, you can support development:
 
@@ -351,7 +358,8 @@ AnimeON TV is free and ad-free. If the app is useful to you, you can support dev
 
 Or on the website: **[fbads.fun/#donate](https://fbads.fun/#donate)**. A ⭐ star for the repository helps too.
 
-## License
+<a id="license"></a>
+<p><img src="docs/media/readme/h-license-en.png" width="100%" alt="License"></p>
 
 The code is released under the [MIT](LICENSE) license. Third-party libraries and fonts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
