@@ -87,6 +87,23 @@ import cc.animeon.tv.ui.TvButton
 import cc.animeon.tv.ui.tryFocus
 import kotlinx.coroutines.delay
 
+internal fun createPlayer(context: Context, networkOnly: Boolean = false): ExoPlayer {
+    val http = DefaultHttpDataSource.Factory()
+        .setUserAgent(Net.UA)
+        .setAllowCrossProtocolRedirects(!networkOnly)
+        .setConnectTimeoutMs(6_000)
+        .setReadTimeoutMs(10_000)
+    val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_500, 3_000).build()
+    val data = if (networkOnly) http else DefaultDataSource.Factory(context, http)
+    return ExoPlayer.Builder(context, playbackRenderers(context))
+        .setTrackSelector(SubtitleSelector(context))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(QuickRetryPolicy()))
+        .setLoadControl(load)
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000)
+        .build()
+}
+
 class PlayerActivity : ComponentActivity() {
     companion object {
         fun start(ctx: Context, animeId: String, slug: String, episode: Int, voice: String, startSec: Long) {
@@ -104,20 +121,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(Net.UA)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(6_000)
-            .setReadTimeoutMs(10_000) // also bounds the TLS handshake
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_500, 3_000).build()
-        player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).setLoadErrorHandlingPolicy(QuickRetryPolicy())
-            )
-            .setLoadControl(load)
-            .setSeekBackIncrementMs(10_000)
-            .setSeekForwardIncrementMs(10_000)
-            .build()
+        player = createPlayer(this)
         val id = intent.getStringExtra("id") ?: ""
         val slug = intent.getStringExtra("slug") ?: ""
         val ep = intent.getIntExtra("ep", 1)
@@ -367,7 +371,7 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
                     val sub = listOfNotNull(
                         if (c.episode > 0) "Серия ${c.episode}" else null,
                         c.voice?.label,
-                        c.stream?.source?.let { if (it == "vod") "AnimeOn" else "Kodik" },
+                        c.stream?.source?.let { if (c.isBlack) "AnimeOn Black" else if (it == "vod") "AnimeOn" else "Kodik" },
                     ).joinToString("  ·  ")
                     Text(sub, style = T.body.copy(color = C.Text2))
                 }
@@ -387,7 +391,7 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
                         TvButton("Серии", { panel = "eps" }, icon = Ic.Playlist, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("eps")).e2e("player:eps"))
                         TvButton("Озвучка", { panel = "voice" }, icon = Ic.Mic, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("voice")).e2e("player:voice"))
                         // the player in use: AnimeOn (the site's own) or Kodik (works without an account)
-                        TvButton(PlayerSource.title(c.stream?.source).ifEmpty { "Плеер" }, { panel = "source" }, icon = Ic.Screen, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("source")).e2e("player:source"))
+                        if (!c.isBlack) TvButton(PlayerSource.title(c.stream?.source).ifEmpty { "Плеер" }, { panel = "source" }, icon = Ic.Screen, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("source")).e2e("player:source"))
                         TvButton("Субтитры", { panel = "subs" }, icon = Ic.Subtitles, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("subs")).e2e("player:subs"))
                         TvButton("Качество", { panel = "quality" }, icon = Ic.Hd, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("quality")).e2e("player:quality"))
                         TvButton(if (c.speed == 1f) "1x" else "${c.speed}x", { panel = "speed" }, compact = true, modifier = Modifier.focusRequester(panelFrs.getValue("speed")).e2e("player:speed"))
@@ -497,9 +501,14 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
                         }
                     }
                 }
-                SidePanel("Озвучка", { panel = null }, selected = vs.indexOfFirst { it.name == c.voice?.name } + 1) {
-                    item { cc.animeon.tv.ui.FavVoicesHint() }
+                SidePanel("Озвучка", { panel = null }, selected = vs.indexOfFirst { it.name == c.voice?.name } + (if (c.isBlack) 0 else 1)) {
+                    if (!c.isBlack) item { cc.animeon.tv.ui.FavVoicesHint() }
                     items(vs) { v ->
+                        if (c.isBlack) {
+                            OptionItem(v.label, v == c.voice, { panel = null; c.switchVoice(v) },
+                                sub = "${v.episodes.size} сер.", requestFocus = v == c.voice)
+                            return@items
+                        }
                         val sub = when {
                             c.episode !in v.episodes -> "нет этой серии · ${v.episodes.size} сер."
                             // the player this voice opens in; none = only the site's own player has it and the user is a guest
@@ -561,7 +570,9 @@ fun PlayerScreen(c: PlayerController, player: ExoPlayer, onExit: () -> Unit, onL
                 items(opts) { t ->
                     OptionItem(t.label, on && t.selected, { c.selectTrack(t); panel = null }, requestFocus = on && t.selected)
                 }
-                if (opts.isEmpty()) item { Text("Для этой серии нет субтитров", style = T.body, modifier = Modifier.padding(12.dp)) }
+                if (Prefs.subtitles == Prefs.RU_FORCED && opts.none { it.group.getTrackFormat(it.index).isRussianSigns() }) {
+                    item { Text("В этом потоке нет отдельной русской дорожки для надписей.", style = T.body, modifier = Modifier.padding(12.dp)) }
+                } else if (opts.isEmpty()) item { Text("Для этой серии нет субтитров", style = T.body, modifier = Modifier.padding(12.dp)) }
             }
             "quality" -> SidePanel("Качество", { panel = null }) {
                 val s = c.stream
@@ -612,7 +623,8 @@ private fun SeekBar(c: PlayerController, onSeek: (Long) -> Unit, focusable: Bool
             Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(4.dp)).background(Color(0x40FFFFFF))) {
                 if (dur > 0) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth((c.buffered.toFloat() / dur).coerceIn(0f, 1f)).background(Color(0x55FFFFFF)))
-                    Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).background(Brush.horizontalGradient(listOf(C.AccentDeep, C.Accent2))))
+                    val fill = if (c.isBlack) cc.animeon.tv.ui.Club.seek else Brush.horizontalGradient(listOf(C.AccentDeep, C.Accent2))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).background(fill))
                 }
             }
             if (dur > 0) {

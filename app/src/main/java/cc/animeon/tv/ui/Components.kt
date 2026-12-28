@@ -81,6 +81,7 @@ import cc.animeon.tv.data.Anime
 import cc.animeon.tv.data.fmtRating
 import cc.animeon.tv.data.kindLabel
 import coil.compose.AsyncImage
+import coil.imageLoader
 import coil.request.ImageRequest
 
 // ---------------------------------------------------------------- focus memory
@@ -159,24 +160,34 @@ fun FocusSurface(
     onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val club = LocalBlack.current
+    val normal = if (!club) color else when (color) {
+        C.Surface, C.Surface2 -> Club.panel
+        C.Accent -> Club.active
+        else -> color
+    }
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = color,
+            containerColor = normal,
             contentColor = contentColor,
-            focusedContainerColor = focusedColor,
-            focusedContentColor = focusedContentColor,
-            pressedContainerColor = focusedColor,
-            pressedContentColor = focusedContentColor,
+            focusedContainerColor = if (club) Club.active else focusedColor,
+            focusedContentColor = if (club) Color.White else focusedContentColor,
+            pressedContainerColor = if (club) Club.pink else focusedColor,
+            pressedContentColor = if (club) Color.White else focusedContentColor,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = scale),
-        border = if (border) ClickableSurfaceDefaults.border(
+        border = if (club) ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, if (color == C.Accent) Club.pink else Color(0x30FFB8DB)), shape = shape),
+            focusedBorder = Border(BorderStroke(2.dp, Club.line), shape = shape),
+        ) else if (border) ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.5.dp, borderColor), shape = shape)
         ) else ClickableSurfaceDefaults.border(),
-        glow = if (glow && !cc.animeon.tv.Perf.lite) ClickableSurfaceDefaults.glow(focusedGlow = Glow(C.Accent.copy(alpha = 0.55f), 14.dp))
+        glow = if (club && !cc.animeon.tv.Perf.lite) ClickableSurfaceDefaults.glow(focusedGlow = Glow(Club.pink, 14.dp))
+        else if (glow && !cc.animeon.tv.Perf.lite) ClickableSurfaceDefaults.glow(focusedGlow = Glow(C.Accent.copy(alpha = 0.55f), 14.dp))
         else ClickableSurfaceDefaults.glow(),
         content = content,
     )
@@ -191,13 +202,14 @@ fun TvButton(
     primary: Boolean = false,
     compact: Boolean = false,
 ) {
+    val club = LocalBlack.current
     val shape = RoundedCornerShape(50)
     FocusSurface(
         onClick = onClick,
         modifier = modifier,
         shape = shape,
         scale = 1.06f,
-        color = if (primary) C.Accent else Color(0x26FFFFFF),
+        color = if (primary) C.Accent else if (club) Club.panel else Color(0x26FFFFFF),
         focusedColor = if (primary) C.Accent2 else Color.White,
         contentColor = Color.White,
         focusedContentColor = if (primary) Color.White else C.Bg,
@@ -236,14 +248,15 @@ fun IconBtn(icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifie
 
 @Composable
 fun TvChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    val club = LocalBlack.current
     FocusSurface(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(50),
         scale = 1.05f,
-        color = if (selected) C.Accent.copy(alpha = 0.28f) else C.Surface2,
+        color = if (selected && club) Club.violet.copy(alpha = .34f) else if (selected) C.Accent.copy(alpha = 0.28f) else C.Surface2,
         focusedColor = Color.White,
-        contentColor = if (selected) C.Accent2 else C.Text2,
+        contentColor = if (club) Club.line else if (selected) C.Accent2 else C.Text2,
         focusedContentColor = C.Bg,
         border = false,
     ) {
@@ -273,6 +286,10 @@ fun Pill(text: String, modifier: Modifier = Modifier, bg: Color = Color(0xCC0B0A
 
 @Composable
 fun RatingPill(r: Double, modifier: Modifier = Modifier) {
+    if (LocalBlack.current) {
+        Pill(fmtRating(r), modifier, bg = Color(0xDD130A18), icon = Ic.Star, iconTint = C.Yellow)
+        return
+    }
     val col = when {
         r >= 7.5 -> C.Green
         r >= 6 -> C.Yellow
@@ -281,15 +298,25 @@ fun RatingPill(r: Double, modifier: Modifier = Modifier) {
     Pill(fmtRating(r), modifier, icon = Ic.Star, iconTint = col, fg = col)
 }
 
+internal val LocalPrivateImages = androidx.compose.runtime.staticCompositionLocalOf<coil.ImageLoader?> { null }
+
 @Composable
-fun Img(url: String?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, placeholder: Color = C.Surface2) {
+fun Img(
+    url: String?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop,
+    placeholder: Color = C.Surface2, fallback: String? = null,
+) {
     val ctx = LocalContext.current
+    val tint = if (LocalBlack.current && placeholder == C.Surface2) Club.tile else placeholder
+    var failed by remember(url, fallback) { mutableStateOf(false) }
+    val source = if (failed || url.isNullOrBlank()) fallback else url
     AsyncImage(
-        model = remember(url) { ImageRequest.Builder(ctx).data(url?.ifEmpty { null }).crossfade(!cc.animeon.tv.Perf.lite).build() },
+        imageLoader = LocalPrivateImages.current ?: ctx.imageLoader,
+        model = remember(source) { ImageRequest.Builder(ctx).data(source).crossfade(!cc.animeon.tv.Perf.lite).build() },
+        onError = { if (!fallback.isNullOrBlank() && fallback != source) failed = true },
         contentDescription = null,
         contentScale = scale,
-        placeholder = ColorPainter(placeholder),
-        error = ColorPainter(placeholder),
+        placeholder = ColorPainter(tint),
+        error = ColorPainter(tint),
         modifier = modifier,
     )
 }
@@ -367,7 +394,7 @@ fun PosterCard(
             a.year.takeIf { it > 0 }?.toString(),
             a.kind.takeIf { it.isNotEmpty() }?.let { kindLabel(it) },
         ).joinToString(" · ")
-        if (sub.isNotEmpty()) Text(sub, style = T.small, color = C.Text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (sub.isNotEmpty()) Text(sub, style = T.small, color = if (LocalBlack.current) Club.muted else C.Text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -383,6 +410,7 @@ fun WideCard(
     badge: String? = null,
     watched: Boolean = false,
     current: Boolean = false,
+    fallback: String? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(if (width == Dp.Unspecified) modifier.fillMaxWidth() else modifier.width(width)) {
@@ -395,14 +423,14 @@ fun WideCard(
             color = C.Surface2,
             focusedColor = C.Surface2,
         ) {
-            Img(image, Modifier.fillMaxSize())
+            Img(image, Modifier.fillMaxSize(), fallback = fallback)
             Box(
                 Modifier.fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)), startY = 40f))
             )
             if (badge != null) Pill(badge, Modifier.align(Alignment.TopStart).padding(6.dp), bg = C.Accent, fg = Color.White)
             if (watched) Pill("Просмотрена", Modifier.align(Alignment.TopEnd).padding(6.dp), bg = Color(0xCC065F46), fg = C.Green, icon = Ic.Check)
-            if (current) Pill("Сейчас", Modifier.align(Alignment.TopEnd).padding(6.dp), bg = C.Accent, fg = Color.White, icon = Ic.Play)
+            if (current) Pill("Сейчас", Modifier.align(Alignment.TopEnd).padding(6.dp), bg = if (LocalBlack.current) Club.active else C.Accent, fg = Color.White, icon = Ic.Play)
             if (focused) Icon(Ic.Play, null, Modifier.align(Alignment.Center).size(38.dp), tint = Color.White)
             if (progress != null && progress > 0f) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x55FFFFFF))) {
@@ -412,7 +440,7 @@ fun WideCard(
         }
         Spacer(Modifier.height(8.dp))
         Text(title, style = T.bodyBold, color = if (focused) C.Text else C.Text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (subtitle.isNotEmpty()) Text(subtitle, style = T.small, color = C.Text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (subtitle.isNotEmpty()) Text(subtitle, style = T.small, color = if (LocalBlack.current) Club.muted else C.Text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -423,7 +451,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, extra: String? =
         Text(title, style = T.h2)
         if (extra != null) {
             Spacer(Modifier.width(10.dp))
-            Text(extra, style = T.small, color = C.Text3)
+            Text(extra, style = T.small, color = if (LocalBlack.current) Club.muted else C.Text3)
         }
     }
 }
@@ -480,6 +508,7 @@ fun <T> CardRow(
 // ---------------------------------------------------------------- states
 @Composable
 fun Spinner(modifier: Modifier = Modifier, size: Dp = 42.dp) {
+    val accent = if (LocalBlack.current) Club.light else C.Accent
     val tr = rememberInfiniteTransition(label = "spin")
     val angle by tr.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "a")
     Canvas(modifier.size(size)) {
@@ -489,7 +518,7 @@ fun Spinner(modifier: Modifier = Modifier, size: Dp = 42.dp) {
             topLeft = Offset(sw / 2, sw / 2), size = Size(this.size.width - sw, this.size.height - sw), style = Stroke(sw),
         )
         drawArc(
-            brush = Brush.sweepGradient(listOf(C.Accent, C.Pink, C.Accent)), startAngle = angle, sweepAngle = 100f, useCenter = false,
+            brush = Brush.sweepGradient(listOf(accent, C.Pink, accent)), startAngle = angle, sweepAngle = 100f, useCenter = false,
             topLeft = Offset(sw / 2, sw / 2), size = Size(this.size.width - sw, this.size.height - sw), style = Stroke(sw, cap = StrokeCap.Round),
         )
     }
@@ -513,9 +542,9 @@ fun MessageBox(
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(420.dp)) {
             Box(
-                Modifier.size(64.dp).clip(CircleShape).background(C.Accent.copy(alpha = 0.18f)),
+                Modifier.size(64.dp).clip(CircleShape).background((if (LocalBlack.current) Club.pink else C.Accent).copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, Modifier.size(30.dp), tint = C.Accent2) }
+            ) { Icon(icon, null, Modifier.size(30.dp), tint = if (LocalBlack.current) Club.light else C.Accent2) }
             Spacer(Modifier.height(16.dp))
             Text(title, style = T.h2, maxLines = 2)
             if (text.isNotEmpty()) {
@@ -555,7 +584,7 @@ fun SidePanel(
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
         Column(
             Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(width)
-                .background(Brush.horizontalGradient(listOf(C.Surface, C.Bg2)))
+                .then(if (LocalBlack.current) Modifier.clubLight() else Modifier.background(Brush.horizontalGradient(listOf(C.Surface, C.Bg2))))
                 .padding(top = 36.dp, start = 28.dp, end = 28.dp)
                 .focusRequester(groupFr)
                 .onFocusChanged { inside = it.hasFocus }
@@ -577,7 +606,7 @@ fun SidePanel(
                 }
                 .focusGroup()
         ) {
-            Text(title, style = T.h2)
+            Text(title, style = if (LocalBlack.current) Club.heading(T.h2) else T.h2)
             Spacer(Modifier.height(16.dp))
             LazyColumn(
                 state = listState,

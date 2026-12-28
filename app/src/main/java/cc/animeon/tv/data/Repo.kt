@@ -15,9 +15,13 @@ import java.util.TimeZone
 
 object Repo {
     private const val TAG = "AnimeOnRepo"
-    private val detailsCache = LruCache<String, Details>(40)
+    private val detailsCache by lazy { LruCache<String, Details>(40) }
     private var homeCache: HomeData? = null
-    fun clearHomeCache() { homeCache = null }
+    fun clearMirrorCaches() {
+        homeCache = null
+        genresCache = null
+        detailsCache.evictAll()
+    }
     private var homeTime = 0L
     private var genresCache: List<String>? = null
 
@@ -36,6 +40,9 @@ object Repo {
         }
         if (data == null || data.sections.isEmpty()) {
             data = HomeData(data?.hero ?: emptyList(), fallbackSections())
+        }
+        if (data.hero.isEmpty() && data.sections.isEmpty()) {
+            throw IllegalStateException("Нет ответа от каталога. Проверьте подключение или выберите зеркало в профиле.")
         }
         homeCache = data
         homeTime = System.currentTimeMillis()
@@ -282,7 +289,7 @@ object Repo {
     }
 
     // ---------------- playback ----------------
-    private fun vodBody(animeId: String, ep: Int, voice: String, multi: Boolean) =
+    internal fun vodBody(animeId: String, ep: Int, voice: String, multi: Boolean) =
         JSONObject().put("anime_id", animeId).put("episode", ep).put("translation", voice)
             .put("fresh", false).put("multiaudio", multi)
 
@@ -303,12 +310,14 @@ object Repo {
             Net.send("/api/playback/resolve", vodBody(animeId, ep, voice, multi))
         }
 
-    suspend fun resolveVod(animeId: String, ep: Int, voice: String, multi: Boolean = true): Stream {
-        val o = playbackResolve(animeId, ep, voice, multi)
-        val url = o.str("hls_url")
+    suspend fun resolveVod(animeId: String, ep: Int, voice: String, multi: Boolean = true): Stream =
+        parseVod(playbackResolve(animeId, ep, voice, multi), Net::abs)
+
+    internal fun parseVod(o: JSONObject, absolute: (String) -> String): Stream {
+        val url = absolute(o.str("hls_url"))
         if (url.isEmpty()) throw ApiException(404, "Поток недоступен")
         return Stream(
-            url = Net.abs(url),
+            url = url,
             source = "vod",
             audio = o.optJSONArray("audio_tracks").objects().map {
                 AudioTrack(it.int("index"), it.str("lang"), it.str("name").ifEmpty { it.str("translation") })
@@ -445,9 +454,10 @@ object Repo {
 
     suspend fun refreshMe() {
         if (!Session.loggedIn) return
+        val origin = Prefs.origin
         try {
             val me = Net.getObj("/api/auth/me")
-            if (me.length() > 0) Session.setUser(me)
+            if (Prefs.origin == origin && me.length() > 0) Session.setUser(me)
         } catch (e: ApiException) {
             // a 401 here means the refresh was already tried: a rejected refresh logs out by itself (Net.refreshBlocking),
             // a failed one (no network) keeps the session for the next attempt

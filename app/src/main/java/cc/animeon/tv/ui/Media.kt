@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import androidx.tv.material3.Icon
 import cc.animeon.tv.data.FranchiseNode
+import cc.animeon.tv.data.Still
 
 // ---------------------------------------------------------------- franchise timeline
 // One step of the timeline drawn above each franchise card: year (or "ВЫ ЗДЕСЬ"), a numbered marker and the line.
@@ -112,19 +115,34 @@ fun FranchiseStep(index: Int, total: Int, current: Int, node: FranchiseNode, wid
 
 // ---------------------------------------------------------------- trailer
 @Composable
-fun TrailerCard(trailerId: String, fallback: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TrailerCard(trailerId: String, still: Still?, poster: String, modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
     FocusSurface(
-        onClick = onClick, modifier = modifier.width(236.dp).height(133.dp),
+        onClick = onClick, onLongClick = onLongClick, modifier = modifier.width(236.dp).height(133.dp),
         shape = RoundedCornerShape(10.dp), scale = 1.05f, color = C.Surface2, focusedColor = C.Surface2,
     ) {
-        Img(fallback, Modifier.fillMaxSize())
-        Img("https://i.ytimg.com/vi/$trailerId/mqdefault.jpg", Modifier.fillMaxSize(), placeholder = Color.Transparent)
+        Img(still?.url, Modifier.fillMaxSize(), fallback = still?.backup ?: poster)
+        Img("https://i.ytimg.com/vi/$trailerId/mqdefault.jpg", Modifier.fillMaxSize(), placeholder = Color.Transparent,
+            fallback = "https://img.youtube.com/vi/$trailerId/hqdefault.jpg")
         Box(Modifier.fillMaxSize().background(Color(0x55000000)))
         Box(
             Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(C.Accent),
             contentAlignment = Alignment.Center,
         ) { Icon(Ic.Play, null, Modifier.size(28.dp), tint = Color.White) }
-        Text("Трейлер", style = T.bodyBold, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+        Pill("Трейлер", Modifier.align(Alignment.BottomStart).padding(8.dp), bg = Color(0xCC000000), fg = Color.White)
+    }
+}
+
+@Composable
+fun TrailerQr(id: String, onClose: () -> Unit) {
+    SidePanel("Трейлер на YouTube", onClose) {
+        item {
+            val code = remember(id) { qrBitmap("https://www.youtube.com/watch?v=$id").asImageBitmap() }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(code, "QR-код трейлера", Modifier.size(220.dp).background(Color.White).padding(8.dp))
+                Text("Откройте камеру телефона и наведите её на QR-код.", style = T.body, modifier = Modifier.padding(12.dp))
+            }
+        }
+        item { OptionItem("Закрыть", false, onClose, requestFocus = true) }
     }
 }
 
@@ -149,7 +167,7 @@ fun openTrailer(ctx: Context, id: String): Boolean {
 
 // ---------------------------------------------------------------- full-screen screenshots
 @Composable
-fun ShotViewer(shots: List<String>, start: Int, onClose: () -> Unit) {
+fun ShotViewer(shots: List<Still>, start: Int, poster: String, onClose: () -> Unit) {
     var i by remember { mutableIntStateOf(start.coerceIn(0, maxOf(0, shots.lastIndex))) }
     // OK closes the viewer, but only after a fresh press (the press that opened it must not close it)
     var okArmed by remember { mutableStateOf(false) }
@@ -176,8 +194,8 @@ fun ShotViewer(shots: List<String>, start: Int, onClose: () -> Unit) {
     ) {
         if (shots.isNotEmpty()) {
             Img(
-                shots[i], Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 40.dp, bottom = 64.dp),
-                scale = ContentScale.Fit, placeholder = Color.Transparent,
+                shots[i].url, Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 40.dp, bottom = 64.dp),
+                scale = ContentScale.Fit, placeholder = Color.Transparent, fallback = shots[i].backup ?: poster,
             )
         }
         if (i > 0) Arrow("‹", Modifier.align(Alignment.CenterStart).padding(start = 18.dp))

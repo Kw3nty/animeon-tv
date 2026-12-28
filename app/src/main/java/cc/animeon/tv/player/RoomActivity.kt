@@ -149,7 +149,8 @@ class RoomActivity : ComponentActivity() {
             .setReadTimeoutMs(10_000)
         // a small buffer target: sync seeks inside the buffer are instant, and catching up after a pause is quick
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 40_000, 1_200, 2_500).build()
-        player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this, playbackRenderers(this))
+            .setTrackSelector(SubtitleSelector(this))
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).setLoadErrorHandlingPolicy(CwRetryPolicy())
             )

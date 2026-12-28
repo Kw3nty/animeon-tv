@@ -49,6 +49,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import cc.animeon.tv.data.HistoryItem
 import cc.animeon.tv.data.HomeData
+import cc.animeon.tv.data.Mirrors
 import cc.animeon.tv.data.Prefs
 import cc.animeon.tv.data.Repo
 import cc.animeon.tv.data.Session
@@ -114,7 +115,15 @@ fun HomeScreen(app: AppState) {
     when {
         data == null && s.error != null -> MessageBox(
             "Не удалось загрузить главную", s.error ?: "", action = "Повторить",
-            icon = Ic.Refresh, onAction = { scope.launch { s.load(true) } },
+            icon = Ic.Refresh, onAction = {
+                scope.launch {
+                    s.error = null
+                    val current = Prefs.origin
+                    val found = if (Prefs.autoMirror) Mirrors.find(current, Prefs.discoveredOrigin) else null
+                    if (found != null && found != current) app.selectMirror(found, automatic = true)
+                    else s.load(true)
+                }
+            },
         )
         data == null -> LoadingBox()
         else -> {

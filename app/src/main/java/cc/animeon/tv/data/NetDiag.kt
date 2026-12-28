@@ -240,10 +240,7 @@ object NetDiag {
             plan.add(T_MIRRORS)
             step(T_MIRRORS) {
                 val alive = withContext(Dispatchers.IO) {
-                    val c = Net.client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
-                    Prefs.origins.filter { it != origin }.filter { o ->
-                        cc.animeon.tv.data.attempt { c.newCall(Request.Builder().url("$o/api/cowatch/time").build()).execute().use { it.isSuccessful } }.getOrDefault(false)
-                    }
+                    Prefs.origins.filter { it != origin && Mirrors.available(it) }
                 }
                 if (alive.isNotEmpty()) DiagCheck(T_MIRRORS, DiagCheck.WARN,
                     "Работает: ${alive.joinToString { it.removePrefix("https://") }}. Выберите его в Профиле → «Зеркало сайта».")

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import kotlin.random.Random
 
@@ -15,16 +16,32 @@ object Prefs {
 
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("animeon", Context.MODE_PRIVATE)
+        val old = sp.getString("origin", null)
+        val migrated = Mirrors.migrate(old)
+        val selected = migrated?.let(::normalizeOrigin)
+        if (selected != old) sp.edit().putString("origin", selected).apply()
+        if (selected != null && Mirrors.isNumbered(selected) && !sp.contains("autoMirror")) {
+            selectOrigin(selected, automatic = true)
+        }
     }
 
-    val defaultOrigins = listOf("https://animeon.cc", "https://v3.animeon.co", "https://api.animeon.cloud")
+    val defaultOrigins = listOf(Mirrors.PRIMARY, Mirrors.BUILT_IN, Mirrors.API)
+    val discoveredOrigin: String? get() = sp.getString("discoveredOrigin", null)?.takeIf(Mirrors::isNumbered)
+    val autoMirror: Boolean get() = sp.getBoolean("autoMirror", true) && (origin in defaultOrigins || origin == discoveredOrigin)
+
+    fun selectOrigin(value: String, automatic: Boolean) {
+        val edit = sp.edit().putBoolean("autoMirror", automatic).putString("origin", value)
+        if (automatic && Mirrors.isNumbered(value)) edit.putString("discoveredOrigin", value)
+        edit.apply()
+    }
 
     var customOrigins: List<String>
-        get() = sp.getString("custom_origins", "")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+        get() = sp.getString("custom_origins", "")?.split(",")?.mapNotNull(::normalizeOrigin)
+            ?.filter { it !in defaultOrigins && it != discoveredOrigin } ?: emptyList()
         set(list) = sp.edit().putString("custom_origins", list.distinct().joinToString(",")).apply()
 
     val origins: List<String>
-        get() = (defaultOrigins + customOrigins).distinct()
+        get() = (defaultOrigins + listOfNotNull(discoveredOrigin) + customOrigins).distinct()
 
     fun normalizeOrigin(raw: String): String? {
         var s = raw.trim()
@@ -32,20 +49,14 @@ object Prefs {
         if (!s.startsWith("http://", ignoreCase = true) && !s.startsWith("https://", ignoreCase = true)) {
             s = "https://$s"
         }
-        s = s.trimEnd('/')
-        return try {
-            val uri = android.net.Uri.parse(s)
-            val scheme = uri.scheme?.lowercase() ?: "https"
-            val auth = uri.authority?.lowercase()
-            if (auth.isNullOrBlank()) null else "$scheme://$auth"
-        } catch (_: Exception) {
-            null
-        }
+        val url = s.toHttpUrlOrNull() ?: return null
+        if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() || BlackAccess.isClub(url.host)) return null
+        return url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString().trimEnd('/')
     }
 
     fun addCustomOrigin(raw: String): String? {
         val norm = normalizeOrigin(raw) ?: return null
-        if (norm in defaultOrigins) return norm
+        if (norm in origins) return norm
         val list = (customOrigins + norm).distinct()
         customOrigins = list
         return norm
@@ -67,7 +78,7 @@ object Prefs {
             Net.hostFor(o).let { Net.jar.clearForHost(it) }
         }
         customOrigins = emptyList()
-        if (origin !in defaultOrigins) {
+        if (origin !in defaultOrigins && origin != discoveredOrigin) {
             origin = defaultOrigins[0]
         }
     }
@@ -76,16 +87,19 @@ object Prefs {
         get() {
             val cur = sp.getString("origin", null)
             if (cur != null) {
-                if (cur == "https://v2.animeon.co") return "https://v3.animeon.co"
-                if (cur in origins) return cur
+                if (cur in defaultOrigins || cur == discoveredOrigin || cur in customOrigins) return cur
             }
             return defaultOrigins[0]
         }
-        set(v) = sp.edit().putString("origin", v).apply()
+        private set(v) = selectOrigin(v, automatic = false)
 
     var autoSkip: Boolean
         get() = sp.getBoolean("autoSkip", false)
         set(v) = sp.edit().putBoolean("autoSkip", v).apply()
+
+    var audioDrc: Boolean
+        get() = sp.getBoolean("audioDrc", false)
+        set(v) = sp.edit().putBoolean("audioDrc", v).apply()
 
     var autoNext: Boolean
         get() = sp.getBoolean("autoNext", true)
@@ -105,7 +119,9 @@ object Prefs {
         get() = sp.getBoolean("heroVideo", true)
         set(v) = sp.edit().putBoolean("heroVideo", v).apply()
 
-    /** Preferred subtitle language ("" = off). */
+    const val RU_FORCED = "ru_forced"
+
+    /** Preferred subtitle language, RU_FORCED or "" for off. */
     var subtitles: String
         get() = sp.getString("subs", "") ?: ""
         set(v) = sp.edit().putString("subs", v).apply()

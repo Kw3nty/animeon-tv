@@ -77,6 +77,7 @@ fun PosterGrid(
     footer: (LazyGridScope.() -> Unit)? = null,
     header: (LazyGridScope.() -> Unit)? = null,
     marks: Boolean = true,
+    privateGrid: Boolean = false,
 ) {
     if (onNearEnd != null) {
         LaunchedEffect(state, items.size) {
@@ -98,17 +99,19 @@ fun PosterGrid(
                 if (now - lastRepeat[0] < repeatGap) true else { lastRepeat[0] = now; false }
             } else false
         },
-        contentPadding = PaddingValues(start = ContentStart, end = 48.dp, top = 8.dp, bottom = 56.dp),
+        // In Black the focused poster grows by 8% and has a 14 dp halo. Keep both inside the grid's clip.
+        contentPadding = PaddingValues(start = if (privateGrid) 48.dp else ContentStart, end = 48.dp,
+            top = if (privateGrid) 26.dp else 8.dp, bottom = 56.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         header?.invoke(this)
-        itemsIndexed(items, key = { i, a -> "${a.key}#$i" }, contentType = { _, _ -> "poster" }) { _, a ->
+        itemsIndexed(items, key = { i, a -> "${a.key}#$i" }, contentType = { _, _ -> "poster" }) { i, a ->
             PosterCard(
                 a, onClick = { onOpen(a) }, width = Dp.Unspecified,
                 subtitle = subtitle(a), badge = badge(a),
                 onLongClick = onLong?.let { f -> { f(a) } },
-                modifier = Modifier.memo(mem, "g:${a.key}"),
+                modifier = Modifier.memo(mem, if (privateGrid) "g:$i" else "g:${a.key}"),
                 mark = marks,
             )
         }

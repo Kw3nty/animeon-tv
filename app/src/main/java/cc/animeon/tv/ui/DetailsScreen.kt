@@ -203,10 +203,10 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
 
     Box(Modifier.fillMaxSize().testTag("details")) {
         // backdrop
-        val backdrop = det.screenshots.firstOrNull() ?: a.poster
+        val backdrop = det.screenshots.firstOrNull()
         Box(Modifier.fillMaxWidth().height(470.dp)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(0.72f).align(Alignment.TopEnd)) {
-                Img(backdrop, Modifier.fillMaxSize(), placeholder = C.Bg)
+                Img(backdrop?.url, Modifier.fillMaxSize(), placeholder = C.Bg, fallback = backdrop?.backup ?: a.poster)
             }
             Box(
                 Modifier.fillMaxSize().background(
@@ -232,7 +232,7 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
                 Row(Modifier.onFocusChanged { headFocus[0] = it.hasFocus }.padding(start = DetailsStart, top = 40.dp, end = 48.dp)) {
                     Box(
                         Modifier.width(150.dp).height(225.dp).clip(RoundedCornerShape(12.dp)).background(C.Surface2)
-                    ) { Img(a.poster, Modifier.fillMaxSize()) }
+                    ) { Img(a.poster, Modifier.fillMaxSize(), fallback = det.alternatePoster) }
                     Spacer(Modifier.width(28.dp))
                     Column(Modifier.width(560.dp)) {
                         Text(a.title, style = T.h1.copy(fontSize = T.hero.fontSize * 0.88f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -334,7 +334,9 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
                     "Серии", eps, startPadding = DetailsStart, rowState = rowState, key = { it }, entryIndex = startIdx,
                     extra = "${eps.size} · ${voice.label}",
                 ) { _, ep ->
-                    val shot = det.episodeShots[ep]?.let { it.getOrNull(1) ?: it.firstOrNull() } ?: det.screenshots.getOrNull(ep % maxOf(1, det.screenshots.size)) ?: a.poster
+                    val frames = det.episodeShots[ep].orEmpty()
+                    val still = det.screenshots.getOrNull(ep % maxOf(1, det.screenshots.size))
+                    val shot = frames.getOrNull(1) ?: frames.firstOrNull() ?: still?.url ?: a.poster
                     val badge = when (ep) {
                         in det.fillers -> "Филлер"
                         in det.recaps -> "Рекап"
@@ -346,6 +348,7 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
                     val dur = Prefs.localDur(a.id, ep).takeIf { it > 0 } ?: (det.duration * 60L)
                     WideCard(
                         image = shot,
+                        fallback = frames.firstOrNull { it != shot } ?: still?.url?.takeUnless { it == shot } ?: a.poster,
                         title = "Серия $ep",
                         subtitle = if (pos > 30) "Остановлено на ${fmtTime(pos)}" else voice.label,
                         onClick = { play(ep, if (pos > 30 && (dur <= 0 || pos < dur - 60)) pos else 0L) },
@@ -379,22 +382,27 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
                 }
             }
 
-            if (det.screenshots.size > 1 || det.trailerId.isNotEmpty()) item(key = "shots") {
-                val ctx = LocalContext.current
-                val shots = det.screenshots.take(12)
+            if (det.screenshots.isNotEmpty() || det.trailerId.isNotEmpty()) item(key = "shots") {
+                val shots = det.screenshots
                 val hasTrailer = det.trailerId.isNotEmpty()
-                val tiles = (if (hasTrailer) listOf("\u0000trailer") else emptyList()) + shots
-                CardRow(if (hasTrailer) "Трейлер и кадры" else "Кадры", tiles, startPadding = DetailsStart) { i, url ->
-                    if (hasTrailer && i == 0) {
-                        TrailerCard(det.trailerId, shots.firstOrNull() ?: a.poster, Modifier.memo(mem, "trailer").testTag("shots:trailer")) {
-                            if (!openTrailer(ctx, det.trailerId)) app.showToast("Не удалось открыть трейлер: нет приложения YouTube")
+                val tiles = if (hasTrailer) listOf(null) + shots else shots
+                val heading = when {
+                    !hasTrailer -> "Кадры"
+                    shots.isEmpty() -> "Трейлер"
+                    else -> "Трейлер и кадры"
+                }
+                CardRow(heading, tiles, startPadding = DetailsStart) { i, still ->
+                    if (still == null) {
+                        TrailerCard(det.trailerId, backdrop, a.poster, Modifier.memo(mem, "trailer").testTag("shots:trailer"),
+                            onLongClick = { panel = "trailer" }) {
+                            if (!openTrailer(ctx, det.trailerId)) panel = "trailer"
                         }
                     } else {
                         val si = if (hasTrailer) i - 1 else i
                         FocusSurface(
                             onClick = { viewer = si }, modifier = Modifier.width(236.dp).height(133.dp).memo(mem, "shot:$si").testTag("shot:$si"),
                             shape = RoundedCornerShape(10.dp), scale = 1.05f, color = C.Surface2, focusedColor = C.Surface2,
-                        ) { Img(url, Modifier.fillMaxSize()) }
+                        ) { Img(still.url, Modifier.fillMaxSize(), fallback = still.backup ?: a.poster) }
                     }
                 }
             }
@@ -481,7 +489,8 @@ fun DetailsScreen(app: AppState, r: Route.Details) {
                 }
             }
         }
-        if (viewer >= 0 && det.screenshots.isNotEmpty()) ShotViewer(det.screenshots.take(12), viewer) {
+        if (panel == "trailer") TrailerQr(det.trailerId) { panel = null }
+        if (viewer >= 0 && det.screenshots.isNotEmpty()) ShotViewer(det.screenshots, viewer, a.poster) {
             val k = viewer
             viewer = -1
             scope.launch { delay(80); mem.last = "shot:$k"; mem.restore("d:play") }

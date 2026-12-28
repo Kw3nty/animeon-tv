@@ -41,6 +41,9 @@
 > [!NOTE]
 > This is an unofficial client. The app does not host or distribute any video: it shows the catalog and sources of animeon.cc the same way a browser does. You can watch without logging in — through the Kodik player; the AnimeOn player, lists, history, ratings and watch parties require an AnimeON account. The interface is in Russian, like the site itself.
 
+> **[New in 1.6.0](CHANGELOG.md#160--2026-12-28)** · [Screenshots](#screenshots) · [Installation](#installation)<br>
+> Open a trailer on your phone, browse full-screen stills, soften loud sounds and show Russian signs without dialogue. Profile now includes automatic mirror selection and a separate AnimeOn Black mode for adults with Premium.
+
 <a id="contents"></a>
 <p><img src="docs/media/readme/h-contents-en.png" width="100%" alt="Contents"></p>
 
@@ -79,7 +82,8 @@
 - description, ratings, genres and airing status;
 - add to lists, move between lists or remove, plus your own rating;
 - franchise timeline: seasons, movies and OVAs in release order;
-- screenshots and trailer;
+- press **OK** on a still and use **← →** to browse in full screen. If the gallery is empty, the app uses episode stills;
+- open a trailer in YouTube or SmartTube, or hold **OK** on the trailer to show a QR code for your phone;
 - “Watch together”: rooms already watching this title, or a new room with your choice of episode, dub and access.
 
 <p><img src="docs/media/readme/sub-player-en.png" height="38" alt="Player"></p>
@@ -88,6 +92,8 @@
 - two players: AnimeOn (the site's own player, after login) and Kodik (works without an account) — chosen in settings or right while watching;
 - remembers your favorite dubs and resumes where you left off; progress syncs with the site;
 - auto-skip of openings and endings, next-episode countdown with “Watch now” and “Cancel”;
+- **Dynamic range compression (DRC)** reduces loud peaks. Enable it in Profile before starting the player. It works in watch parties too and requires the TV to decode the audio;
+- **Russian · signs only** selects a Russian Forced or Signs track. If none is available, subtitles stay off. The text depends on the source and dub;
 - remote media keys: ±30 s seeking, previous and next episode;
 - if a source is slow, a hint to switch the dub, and an error screen with Retry, Other dub and Log in.
 
@@ -108,8 +114,13 @@
 <p><img src="docs/media/readme/sub-profile-en.png" height="38" alt="Profile and settings"></p>
 
 - log in with a QR code from your phone, or with email and password;
-- default player, auto-skip, auto-next, quality and subtitles;
-- site mirror selection and built-in connection diagnostics with step-by-step progress.
+- default player, auto-skip, auto-next, quality, DRC and subtitles;
+- **Site mirror** finds a working address if the current catalog stops responding. Run the check at any time or select an address manually to keep it. The built-in mirror is now `v6.animeon.co`;
+- **Connection diagnostics** identifies which step failed.
+
+<img src="app/src/main/res/drawable-nodpi/neon_cat_lit.png" width="28" alt=""> **AnimeOn Black · 18+**
+
+Select `animeon.cc` in Profile, sign in with Premium and open **AnimeOn Black · 18+**. After confirming your age, you can search the catalog, select a dub and watch episodes in the app. Leaving the section or putting the app in the background closes Black. Its titles stay out of regular history, Android TV search and recommendations.
 
 <p><img src="docs/media/readme/sub-perf-en.png" height="38" alt="Fast even on weak TVs"></p>
 
@@ -129,8 +140,32 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
     <td width="50%"><img src="docs/media/screens/details.jpg" alt="Title page"></td>
   </tr>
   <tr>
-    <td align="center"><b>Home</b> — continue watching and curated rows</td>
+    <td align="center"><b>Home</b> — trending titles and curated rows</td>
     <td align="center"><b>Title page</b> — ratings, description, episodes, lists</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/screens/gallery.jpg" alt="Second of five stills in the full-screen gallery"></td>
+    <td width="50%"><img src="docs/media/screens/trailer.jpg" alt="QR code for a YouTube trailer"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Gallery</b> — browse stills with ← and →</td>
+    <td align="center"><b>Trailer</b> — hold OK to watch on your phone</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/screens/settings-drc.jpg" alt="Dynamic range compression enabled in Profile"></td>
+    <td width="50%"><img src="docs/media/screens/settings-subs.jpg" alt="Russian signs-only subtitles selected"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>DRC</b> — soften sudden loud sounds</td>
+    <td align="center"><b>Subtitles</b> — Russian signs when a Forced track is available</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/screens/settings-mirror.jpg" alt="Automatic and manual mirror selection"></td>
+    <td width="50%"><img src="docs/media/screens/settings-black.jpg" alt="AnimeOn Black sign-in prompt for guests"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Site mirror</b> — automatic selection or a custom address</td>
+    <td align="center"><b>AnimeOn Black</b> — adults with Premium only</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/screens/player.jpg" alt="Player"></td>
@@ -149,6 +184,21 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
     <td align="center"><b>Catalog</b> — 9,500+ titles, filters and sorting</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/media/screens/player-source.jpg" alt="Player choice"></td>
+    <td width="50%"><img src="docs/media/screens/catalog-marks.jpg" alt="Colored list marks on catalog posters"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Player choice</b> — AnimeOn or Kodik</td>
+    <td align="center"><b>List marks</b> — see watch status on each poster</td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More screenshots</b></summary>
+<br>
+
+<table>
+  <tr>
     <td width="50%"><img src="docs/media/screens/schedule.jpg" alt="Schedule"></td>
     <td width="50%"><img src="docs/media/screens/lists.jpg" alt="My lists"></td>
   </tr>
@@ -165,14 +215,6 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
     <td align="center"><b>Together</b> — watch-party rooms and the shared stream</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/screens/player-source.jpg" alt="Player choice"></td>
-    <td width="50%"><img src="docs/media/screens/settings-mirror.jpg" alt="Site mirror"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Player choice</b> — AnimeOn or Kodik; Kodik plays without logging in</td>
-    <td align="center"><b>Site mirror</b> — three addresses to pick from, or your own</td>
-  </tr>
-  <tr>
     <td width="50%"><img src="docs/media/screens/diagnostics-progress.jpg" alt="Connection diagnostics: check in progress"></td>
     <td width="50%"><img src="docs/media/screens/diagnostics.jpg" alt="Connection diagnostics: result"></td>
   </tr>
@@ -180,13 +222,6 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
     <td align="center"><b>Connection diagnostics</b> — step by step: counter, progress bar and spinner</td>
     <td align="center"><b>Check result</b> — an icon and a plain explanation for every step</td>
   </tr>
-</table>
-
-<details>
-<summary><b>More screenshots</b></summary>
-<br>
-
-<table>
   <tr>
     <td width="50%"><img src="docs/media/screens/player-episodes.jpg" alt="Episodes"></td>
     <td width="50%"><img src="docs/media/screens/player-quality.jpg" alt="Quality"></td>
@@ -201,7 +236,7 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
   </tr>
   <tr>
     <td align="center"><b>Sorting</b> — by popularity, rating, date</td>
-    <td align="center"><b>Settings</b> — player, auto-skip, site mirror, diagnostics</td>
+    <td align="center"><b>Settings</b> — player, auto-skip, quality and subtitles</td>
   </tr>
 </table>
 
@@ -217,13 +252,13 @@ A detailed walkthrough of every screen (in Russian) is in [docs/FEATURES.md](doc
 1. Download `AnimeOnTV-<version>.apk` from [Releases](https://github.com/Kw3nty/animeon-tv/releases/latest).
 2. Copy it to your TV: via a USB stick, an app like *Send files to TV*, or over the network with `adb`.
 3. Open the APK in a file manager and allow installs from unknown sources.
-4. Launch **AnimeOn TV** and log in: **Profile → Log in** — the QR code from your phone is the easiest way.
+4. Launch **AnimeOn TV**. To sign in, select **Profile → Log in** and scan the QR code with your phone. You can also watch as a guest through Kodik.
 
 With `adb` from a computer (network debugging enabled on the TV):
 
 ```bash
 adb connect 192.168.1.50:5555          # your TV's IP
-adb install -r AnimeOnTV-1.2.9.apk
+adb install -r AnimeOnTV-1.6.0.apk
 ```
 
 **Requirements:** Android TV or Google TV on Android 6.0 or newer (API 23+) and a D-pad remote. Voice search needs a remote with a microphone and system speech recognition.
@@ -253,6 +288,7 @@ flowchart LR
     SYS --> DATA
   end
   DATA -- "HTTPS" --> SITE["animeon.cc<br/>pages and API"]
+  DATA -- "18+ · Premium" --> BLACK["animeon.black<br/>separate session"]
   PL -- "HLS" --> CDN["source video CDNs"]
   UI -- "trailers" --> YT["YouTube"]
 ```
@@ -266,8 +302,8 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Russian).
 <a id="privacy"></a>
 <p><img src="docs/media/readme/h-privacy-en.png" width="100%" alt="Privacy"></p>
 
-- **No ads, analytics or trackers.** The app doesn't collect or send any data about you.
-- **Network:** only animeon.cc and its API, the Kodik player and source video CDNs, and YouTube for trailers. HTTPS only — cleartext traffic is disabled.
+- **No ads or third-party trackers.** When signed in, the regular player sends progress and playback events to AnimeOn for your watch history and account statistics. Black disables this sync.
+- **Network:** AnimeOn and its mirrors, Kodik, video and image hosts, YouTube for trailers and GitHub for updates. On failure or manual refresh, automatic mirror discovery reads the public `t.me/animeon` description without account data. After age confirmation, AnimeOn Black uses sign-in via animeon.cc and a separate in-memory API session. HTTPS only.
 - **Permissions:**
   - `INTERNET`, `ACCESS_NETWORK_STATE` — loading the catalog and video;
   - `RECORD_AUDIO` — voice search only, requested on first use;
@@ -319,7 +355,7 @@ Yes. Without logging in, episodes open through the Kodik player — pick a dub t
 <details>
 <summary><b>How do I log in without a keyboard?</b></summary>
 
-**Profile → Log in → QR code login.** Scan the code with a phone that is already logged in to animeon.cc and confirm. The code is valid for a limited time and refreshes automatically.
+In **Profile → Log in**, scan the QR code or open the address below it in a browser and enter the short code from the TV. For the main site, use [animeon.cc/tv/link](https://animeon.cc/tv/link). If the code expires, select “New QR code”. Keep the code and screenshots of the login screen private.
 </details>
 
 <details>
@@ -369,6 +405,6 @@ Or on the website: **[fbads.fun/#donate](https://fbads.fun/#donate)**. A ⭐ sta
 <a id="license"></a>
 <p><img src="docs/media/readme/h-license-en.png" width="100%" alt="License"></p>
 
-The code is released under the [MIT](LICENSE) license. Third-party libraries and fonts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is released under the [MIT](LICENSE) license. Third-party libraries, graphics and fonts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The [service terms](https://animeon.black/terms) require written permission for automated interactions with the site and use of its assets (sections 5.1 and 8.2).
 
 AnimeON, animeon.cc and anime titles belong to their respective owners. This project is not an official AnimeON app, does not host or distribute video, and is provided “as is”, without warranty of any kind.

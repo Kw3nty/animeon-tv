@@ -58,20 +58,20 @@ data class Anime(
     val key: String get() = slug.ifEmpty { id }
 }
 
-fun parseAnime(o: JSONObject): Anime {
+fun parseAnime(o: JSONObject, absolute: (String) -> String = Net::abs): Anime {
     val md = o.optJSONObject("material_data") ?: JSONObject()
     val title = o.str("title").ifEmpty { md.str("anime_title") }.ifEmpty { o.str("anime_title") }.ifEmpty { o.str("name") }
     val poster = o.str("anime_poster").ifEmpty { o.str("poster") }.ifEmpty { o.str("poster_url") }
         .ifEmpty { md.str("anime_poster") }.ifEmpty { md.str("poster_url") }
     val rating = o.num("rating").takeIf { it > 0 } ?: md.num("shikimori_rating")
     val votes = o.int("votes_count").takeIf { it > 0 } ?: md.int("shikimori_votes")
-    val shots = strList(md.opt("screenshots"))
+    val shots = imagePaths(md.opt("screenshots")).ifEmpty { imagePaths(o.opt("screenshots")) }
     return Anime(
         id = o.str("id").ifEmpty { o.str("anime_id") },
         slug = o.str("anime_url").ifEmpty { o.str("slug") },
         title = title,
         titleOrig = o.str("title_orig").ifEmpty { md.str("title_en") },
-        poster = Net.abs(poster),
+        poster = absolute(poster),
         year = o.int("year").takeIf { it > 0 } ?: md.int("year"),
         kind = md.str("anime_kind").ifEmpty { o.str("kind_key") }.ifEmpty { o.str("kind") },
         status = o.str("status").ifEmpty { md.str("anime_status") }.ifEmpty { o.str("anime_status") },
@@ -81,7 +81,7 @@ fun parseAnime(o: JSONObject): Anime {
         episodesTotal = md.int("episodes_total").takeIf { it > 0 } ?: o.int("episodes_total"),
         description = o.str("description").ifEmpty { md.str("description") }.ifEmpty { md.str("anime_description") },
         genres = strList(o.opt("genres")).ifEmpty { strList(md.opt("anime_genres")) },
-        backdrop = shots.firstOrNull()?.let { Net.abs(it) } ?: "",
+        backdrop = shots.firstOrNull()?.let(absolute) ?: "",
     )
 }
 
@@ -161,7 +161,8 @@ data class Details(
     val kp: Double,
     val airedAt: String,
     val nextEpisodeAt: String,
-    val screenshots: List<String>,
+    val screenshots: List<Still>,
+    val alternatePoster: String?,
     val episodeShots: Map<Int, List<String>>,
     val fillers: Set<Int>,
     val mixed: Set<Int>,
@@ -184,14 +185,14 @@ private fun parseRanges(s: String): Set<Int> {
     return out
 }
 
-fun parseDetails(o: JSONObject): Details {
-    val anime = parseAnime(o)
+fun parseDetails(o: JSONObject, absolute: (String) -> String = Net::abs): Details {
+    val anime = parseAnime(o, absolute)
     val md = o.optJSONObject("material_data") ?: JSONObject()
     val epShots = mutableMapOf<Int, List<String>>()
     o.optJSONObject("episode_screenshots")?.let { es ->
         for (k in es.keys()) {
             val n = k.toIntOrNull() ?: continue
-            epShots[n] = strList(es.opt(k)).map { Net.abs(it) }
+            epShots[n] = imagePaths(es.opt(k)).map(absolute)
         }
     }
     val marks = o.optJSONObject("episode_marks") ?: JSONObject()
@@ -236,7 +237,7 @@ fun parseDetails(o: JSONObject): Details {
         if (slug.isEmpty() && link.isEmpty()) return@mapNotNull null
         val a = Anime(
             id = link, slug = slug, title = n.str("name"),
-            poster = Net.abs(n.str("poster_url").ifEmpty { n.str("image_url") }),
+            poster = absolute(n.str("poster_url").ifEmpty { n.str("image_url") }),
             year = n.int("year"), kind = n.str("kind_key"), status = n.str("status"), rating = n.num("score"),
             episodesAired = n.int("episodes_aired"), episodesTotal = n.int("episodes_total"),
         )
@@ -256,7 +257,12 @@ fun parseDetails(o: JSONObject): Details {
         kp = md.num("kinopoisk_rating"),
         airedAt = md.str("aired_at"),
         nextEpisodeAt = md.str("next_episode_at"),
-        screenshots = strList(md.opt("screenshots")).map { Net.abs(it) },
+        screenshots = gallery(
+            imagePaths(md.opt("screenshots")).ifEmpty { imagePaths(o.opt("screenshots")) }.map(absolute),
+            epShots,
+        ),
+        alternatePoster = sequenceOf(o.str("poster"), o.str("poster_url"), md.str("anime_poster"), md.str("poster_url"))
+            .map(absolute).firstOrNull { it.isNotEmpty() && it != anime.poster },
         episodeShots = epShots,
         fillers = parseRanges(marks.str("filler")),
         mixed = parseRanges(marks.str("mixed")),
@@ -264,7 +270,9 @@ fun parseDetails(o: JSONObject): Details {
         voices = voices,
         episodes = episodes,
         franchise = if (fr.size > 1) fr else emptyList(),
-        trailerId = o.str("trailer_id"),
+        trailerId = sequenceOf(o, md).flatMap { obj ->
+            sequenceOf("trailer_id", "trailer_url", "trailer").map { obj.str(it) }
+        }.firstNotNullOfOrNull(::youtubeId).orEmpty(),
     )
 }
 

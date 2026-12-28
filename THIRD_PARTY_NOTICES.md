@@ -34,4 +34,4 @@ Vector icons in `ui/Theme.kt` (`object Ic`) are based on [Material Icons](https:
 
 ## Trademarks and content
 
-AnimeON, animeon.cc and the AnimeON logo belong to their owners. Anime titles, posters, frames and descriptions shown by the app are loaded from animeon.cc at runtime and belong to their respective rights holders; none of them are stored in this repository except the app's own brand images.
+AnimeON, AnimeOn Black, their names and logos (including `neon_cat_lit.png`) belong to their respective owners. Titles, posters, frames and descriptions are loaded from the service at runtime. Third-party artwork and material visible in the documentation screenshots remain the property of their respective rights holders and are outside the scope of the code's MIT license.

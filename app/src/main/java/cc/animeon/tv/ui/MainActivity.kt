@@ -66,6 +66,8 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import cc.animeon.tv.R
 import cc.animeon.tv.data.CatalogQuery
+import cc.animeon.tv.data.Mirrors
+import cc.animeon.tv.data.Prefs
 import cc.animeon.tv.data.Repo
 import cc.animeon.tv.data.Session
 import kotlinx.coroutines.delay
@@ -119,6 +121,33 @@ class AppState {
 
     fun open(r: Route) {
         stack.add(r)
+    }
+
+    fun selectMirror(origin: String, automatic: Boolean) {
+        val previous = Prefs.origin
+        Prefs.selectOrigin(origin, automatic)
+        if (origin == previous) return
+        reloadMirror()
+        showToast("Зеркало изменено: ${origin.substringAfter("://")}")
+    }
+
+    fun reloadMirror() {
+        Repo.clearMirrorCaches()
+        home.data = null
+        home.cont = emptyList()
+        catalog.loadedQuery = null
+        catalog.items.clear()
+        presetStates.clear()
+        forYou.reset()
+        search.popular = emptyList()
+        search.searched = ""
+        search.results = emptyList()
+        schedule.items = null
+        schedule.error = null
+        lists.entries = null
+        lists.counts = emptyMap()
+        history.items = null
+        Session.load()
     }
 
     fun back(): Boolean {
@@ -180,19 +209,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private val state = AppState()
+    private var checkingMirror by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        checkingMirror = savedInstanceState == null && Prefs.autoMirror
         setContent {
-            AnimeOnTheme { AppRoot(state) }
+            AnimeOnTheme {
+                if (checkingMirror) {
+                    LoadingBox()
+                    // Resolve before any account, deep-link or playback requests start on the old mirror.
+                    LaunchedEffect(Unit) {
+                        Mirrors.find(Prefs.origin, Prefs.discoveredOrigin)?.let { state.selectMirror(it, automatic = true) }
+                        checkingMirror = false
+                        handleIntent(intent)
+                    }
+                } else AppRoot(state)
+            }
         }
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null && !checkingMirror) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIntent(intent)
+        if (!checkingMirror) handleIntent(intent)
     }
 
     private fun playReq(i: Intent) = PlayReq(

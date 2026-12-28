@@ -14,6 +14,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import cc.animeon.tv.data.BlackApi
+import cc.animeon.tv.data.BlackError
 import cc.animeon.tv.data.Details
 import cc.animeon.tv.data.Kodik
 import cc.animeon.tv.data.NetErrors
@@ -42,15 +44,18 @@ object StatsScope : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatche
 
 data class TrackOpt(val group: Tracks.Group, val index: Int, val label: String, val selected: Boolean, val height: Int = 0)
 
-class PlayerController(
+class PlayerController internal constructor(
     private val player: ExoPlayer,
     private val scope: CoroutineScope,
     val animeId: String,
     val slug: String,
+    private val black: BlackApi? = null,
+    initialDetails: Details? = null,
 ) {
     private val tag = "AnimeOnPlayer"
+    val isBlack get() = black != null
 
-    var details by mutableStateOf<Details?>(null)
+    var details by mutableStateOf(initialDetails)
     var voice by mutableStateOf<Voice?>(null)
     var episode by mutableIntStateOf(0)
     var stream by mutableStateOf<Stream?>(null)
@@ -86,7 +91,7 @@ class PlayerController(
     /** profile statistics / XP: /api/analytics/watch-event (history alone does not count there) */
     private val stats = WatchStats(
         api = object : WatchStats.Api {
-            override val loggedIn: Boolean get() = Session.loggedIn
+            override val loggedIn: Boolean get() = !isBlack && Session.loggedIn
             override suspend fun watchEvent(body: org.json.JSONObject): org.json.JSONObject = Repo.watchEvent(body)
             override suspend fun freshPst(animeId: String, episode: Int, translation: String, old: String?): Pair<String, Long>? =
                 Repo.freshPst(animeId, episode, translation, old)
@@ -98,7 +103,7 @@ class PlayerController(
         },
         scope = StatsScope,
         position = { player.currentPosition.coerceAtLeast(0) / 1000 },
-        log = { Log.i("AnimeOnE2E", "stats $it") },
+        log = { if (!isBlack) Log.i("AnimeOnE2E", "stats $it") },
     ).also { it.onPresence = { reason -> askPresence(reason) } }
 
     val title: String get() = details?.anime?.title ?: ""
@@ -133,7 +138,7 @@ class PlayerController(
 
         override fun onPlayerError(e: PlaybackException) {
             val host = stream?.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
-            Log.w(tag, "player error ${e.errorCodeName}: ${e.message} (host $host)")
+            if (!isBlack) Log.w(tag, "player error ${e.errorCodeName}: ${e.message} (host $host)")
             // the data source already retried network errors (QuickRetryPolicy) - a fresh re-resolve only helps for expired links
             val netDown = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                 e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
@@ -171,6 +176,7 @@ class PlayerController(
 
     fun load(ep: Int, voiceName: String, startSec: Long, fresh: Boolean = false) {
         loadJob?.cancel()
+        if (isBlack) player.stop()
         if (episode != 0 && (ep != episode)) saveProgress(force = true)
         loading = true
         error = null
@@ -178,7 +184,8 @@ class PlayerController(
         ended = false
         loadJob = scope.launch {
             try {
-                val d = details ?: Repo.details(slug.ifEmpty { animeId }).also { details = it }
+                val key = slug.ifEmpty { animeId }
+                val d = details ?: (black?.details(key) ?: Repo.details(key)).also { details = it }
                 // a guest only gets what Kodik has: the asked voice when it can be opened, then any voice that can;
                 // when none can, the asked one is kept and the error screen offers to log in
                 fun ok(x: Voice) = PlayerSource.playable(x, ep)
@@ -200,14 +207,15 @@ class PlayerController(
                 val s = resolve(d, v, ep, fresh)
                 stream = s
                 appliedAudioFor = null
-                Prefs.setVoiceFor(d.anime.id, v.name)
-                Prefs.lastVoice = v.name
+                if (!isBlack) {
+                    Prefs.setVoiceFor(d.anime.id, v.name)
+                    Prefs.lastVoice = v.name
+                }
                 val item = MediaItem.Builder().setUri(s.url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
                 val params = player.trackSelectionParameters.buildUpon()
                     .clearOverrides()
                     .setMaxVideoSize(Int.MAX_VALUE, if (Prefs.quality > 0 && s.source == "vod") Prefs.quality else Int.MAX_VALUE)
-                if (Prefs.subtitles.isEmpty()) params.setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, true)
-                else params.setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(Prefs.subtitles)
+                params.setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, Prefs.subtitles.isEmpty())
                 player.trackSelectionParameters = params.build()
                 player.setMediaItem(item, startSec.coerceAtLeast(0) * 1000)
                 player.prepare()
@@ -215,13 +223,13 @@ class PlayerController(
                 lastTickPos = -1
                 stats.setEpisode(d.anime.id, ep, v.name)
                 stats.setStream(s.source, s.pst, s.pstExp, s.presenceRequired)
-                Log.i("AnimeOnE2E", "loaded ep=$ep voice=${v.name} src=${s.source} start=$startSec skips=${s.skips.size}")
+                if (!isBlack) Log.i("AnimeOnE2E", "loaded ep=$ep voice=${v.name} src=${s.source} start=$startSec skips=${s.skips.size}")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e);
-                Log.w(tag, "load failed: $e")
+                if (!isBlack) Log.w(tag, "load failed: $e")
                 loading = false
-                error = e.message ?: "Не удалось загрузить серию"
+                error = if (isBlack && e !is BlackError) "Не удалось подключиться к плееру Black." else e.message ?: "Не удалось загрузить серию"
             }
         }
     }
@@ -262,6 +270,7 @@ class PlayerController(
     }
 
     private suspend fun resolve(d: Details, v: Voice, ep: Int, fresh: Boolean): Stream {
+        if (black != null) return black.resolve(d.anime.id, ep, v.name)
         var last: Exception? = null
         // the preferred player first ("Плеер" setting), the other one when it fails or lacks the episode
         for (src in PlayerSource.order(v, ep)) {
@@ -292,6 +301,7 @@ class PlayerController(
 
     /** "Плеер" panel: remembers the player and reopens this episode in it from the same place. */
     fun switchSource(pref: String) {
+        if (isBlack) return
         Prefs.player = pref
         val v = voice ?: return
         val want = PlayerSource.first(v, episode) ?: return
@@ -317,7 +327,10 @@ class PlayerController(
         voiceLabel(f.label ?: f.language ?: "Дорожка")
     }
 
-    fun textOptions(): List<TrackOpt> = options(MC.TRACK_TYPE_TEXT) { f -> f.label ?: f.language ?: "Субтитры" }
+    fun textOptions(): List<TrackOpt> = options(MC.TRACK_TYPE_TEXT) { f ->
+        val name = f.label ?: f.language ?: "Субтитры"
+        if (f.isRussianSigns()) "$name · только надписи" else name
+    }
 
     fun videoOptions(): List<TrackOpt> = options(MC.TRACK_TYPE_VIDEO) { f -> if (f.height > 0) "${f.height}p" else "Видео" }
         .sortedByDescending { it.height }
@@ -382,8 +395,10 @@ class PlayerController(
             stats.setEpisode(details?.anime?.id ?: animeId, episode, v.name)
             appliedAudioFor = (stream?.url ?: "") + v.name
             selectTrack(opt)
-            Prefs.setVoiceFor(animeId, v.name)
-            Prefs.lastVoice = v.name
+            if (!isBlack) {
+                Prefs.setVoiceFor(animeId, v.name)
+                Prefs.lastVoice = v.name
+            }
             return null
         }
         val eps = PlayerSource.episodes(v)
@@ -498,7 +513,7 @@ class PlayerController(
         duration = player.duration.takeIf { it > 0 } ?: ((stream?.duration ?: 0.0) * 1000).toLong()
         buffered = player.bufferedPosition
         stallTicks = if (loading || buffering) stallTicks + 1 else 0
-        if (++logN % 6 == 0) {
+        if (!isBlack && ++logN % 6 == 0) {
             // machine-readable status line, used by tools/e2e.py
             Log.i(
                 "AnimeOnE2E",
@@ -548,7 +563,7 @@ class PlayerController(
         if (!done && pos < 10) return
         val e = next ?: ep
         val shots = d.episodeShots[e].orEmpty()
-        val img = shots.getOrNull(minOf(1, shots.size - 1)) ?: d.screenshots.firstOrNull() ?: a.backdrop
+        val img = shots.getOrNull(minOf(1, shots.size - 1)) ?: d.screenshots.firstOrNull()?.url ?: a.backdrop
         val entry = cc.animeon.tv.WatchNext.Entry(
             a.id, a.slug, a.title, img.ifEmpty { a.poster }, img.isNotEmpty(), e, v.name,
             if (next != null) 0 else pos, dur, next != null, System.currentTimeMillis(),
@@ -567,6 +582,7 @@ class PlayerController(
      * The profile statistics (watch time / titles / episodes) are separate: [WatchStats].
      */
     fun saveProgress(force: Boolean = false, completed: Boolean = false) {
+        if (isBlack) return // No cross-catalogue history, watch list, local position, or TV recommendations.
         val d = details ?: return
         val v = voice ?: return
         val ep = episode

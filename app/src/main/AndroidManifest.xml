@@ -87,6 +87,12 @@
             android:exported="true" />
 
         <activity
+            android:name=".ui.BlackActivity"
+            android:exported="false"
+            android:noHistory="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density" />
+        <activity
             android:name=".player.PlayerActivity"
             android:exported="false"
             android:screenOrientation="landscape"

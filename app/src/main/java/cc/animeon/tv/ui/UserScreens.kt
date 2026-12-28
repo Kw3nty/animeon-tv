@@ -1,5 +1,6 @@
 package cc.animeon.tv.ui
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,8 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import cc.animeon.tv.BuildConfig
 import cc.animeon.tv.data.Anime
+import cc.animeon.tv.data.BlackAccess
 import cc.animeon.tv.data.HistoryItem
 import cc.animeon.tv.data.ListEntry
+import cc.animeon.tv.data.Mirrors
 import cc.animeon.tv.data.Prefs
 import cc.animeon.tv.data.Repo
 import cc.animeon.tv.data.ScheduleItem
@@ -353,7 +356,29 @@ fun ProfileScreen(app: AppState) {
     var panel by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var lastPanel by remember { mutableStateOf<String?>(null) }
+    var findingMirror by remember { mutableStateOf(false) }
     val user = Session.user
+    fun chooseMirror(origin: String, automatic: Boolean = false) {
+        val changed = origin != Prefs.origin
+        app.selectMirror(origin, automatic)
+        if (changed && Session.loggedIn) scope.launch { Repo.refreshMe() }
+        if (!changed && automatic) app.showToast("Зеркало работает: ${origin.substringAfter("://")}")
+        panel = null
+        tick++
+    }
+    fun addMirror(raw: String) {
+        val origin = Prefs.addCustomOrigin(raw)
+        if (origin == null) app.showToast("Некорректный адрес зеркала") else chooseMirror(origin)
+    }
+    LaunchedEffect(panel, findingMirror) {
+        if (panel != "mirror") findingMirror = false
+        else if (findingMirror) {
+            val found = Mirrors.find(Prefs.origin, Prefs.discoveredOrigin, refresh = true)
+            findingMirror = false
+            if (found == null) app.showToast("Нет доступных зеркал. Текущий адрес сохранён")
+            else chooseMirror(found, automatic = true)
+        }
+    }
     // after a choice in a side panel focus goes back to the setting that opened it (not to the rail)
     LaunchedEffect(panel) {
         val p = panel
@@ -423,18 +448,34 @@ fun ProfileScreen(app: AppState) {
                 SettingRow("Автовоспроизведение следующей серии", if (Prefs.autoNext) "Вкл" else "Выкл",
                     { Prefs.autoNext = !Prefs.autoNext; tick++ }, Modifier.memo(mem, "set:next").testTag("set:next"))
             }
+            item(key = "set:drc") {
+                val t = tick
+                SettingRow("Сглаживать резкие звуки (DRC)", if (Prefs.audioDrc) "Вкл" else "Выкл",
+                    { Prefs.audioDrc = !Prefs.audioDrc; tick++ }, Modifier.memo(mem, "set:drc").testTag("set:drc"))
+            }
             item(key = "set:q") {
                 val t = tick // re-read values after a change
                 SettingRow("Качество по умолчанию", qualityLabel(Prefs.quality), { panel = "quality" }, Modifier.memo(mem, "set:q").testTag("set:q"))
             }
             item(key = "set:subs") {
                 val t = tick // re-read values after a change
-                SettingRow("Субтитры", if (Prefs.subtitles.isEmpty()) "Выкл" else Prefs.subtitles.uppercase(), { panel = "subs" }, Modifier.memo(mem, "set:subs").testTag("set:subs"))
+                val label = when (Prefs.subtitles) {
+                    Prefs.RU_FORCED -> "Русские · только надписи"
+                    "ru" -> "Русские"
+                    "en" -> "Английские"
+                    else -> "Выкл"
+                }
+                SettingRow("Субтитры", label, { panel = "subs" }, Modifier.memo(mem, "set:subs").testTag("set:subs"))
             }
             item { Text("Приложение", style = T.h2, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)) }
+            item(key = "set:black") {
+                SettingRow("AnimeOn Black · 18+", "Premium", { panel = "black" },
+                    Modifier.memo(mem, "set:black").testTag("set:black"), toggle = false)
+            }
             item(key = "set:mirror") {
                 val t = tick // re-read values after a change
-                SettingRow("Зеркало сайта", Prefs.origin.removePrefix("https://").removePrefix("http://"), { panel = "mirror" }, Modifier.memo(mem, "set:mirror").testTag("set:mirror"))
+                val prefix = if (Prefs.autoMirror) "Авто · " else ""
+                SettingRow("Зеркало сайта", prefix + Prefs.origin.substringAfter("://"), { panel = "mirror" }, Modifier.memo(mem, "set:mirror").testTag("set:mirror"))
             }
             item(key = "set:diag") {
                 SettingRow("Диагностика подключения", "Проверить", { panel = "diag" }, Modifier.memo(mem, "set:diag").testTag("set:diag"))
@@ -475,14 +516,41 @@ fun ProfileScreen(app: AppState) {
             }
         }
         when (panel) {
+            "black" -> BlackTheme { SidePanel("AnimeOn Black · 18+", { panel = null }) {
+                item {
+                    Text("Для совершеннолетних с Premium. Войдите через animeon.cc и подтвердите возраст. Каталог и плеер откроются в приложении.",
+                        style = T.body, modifier = Modifier.padding(8.dp))
+                }
+                item { OptionItem("Остаться в AnimeOn", false, { panel = null }, requestFocus = true) }
+                item {
+                    when {
+                        !BlackAccess.trustedOrigin(Prefs.origin) -> OptionItem("Перейти на animeon.cc", false,
+                            { chooseMirror(Mirrors.PRIMARY) }, sub = "Для входа в Black нужен основной сайт")
+                        !Session.loggedIn -> OptionItem("Войти в AnimeOn", false, {
+                            panel = null
+                            app.open(Route.Login())
+                        }, Modifier.testTag("black:login"), sub = "Войдите и снова выберите этот режим")
+                        else -> OptionItem("Мне есть 18 лет · Включить", false, {
+                            panel = null
+                            ctx.startActivity(Intent(ctx, BlackActivity::class.java))
+                        }, Modifier.testTag("black:confirm"), sub = "Проверим Premium перед открытием")
+                    }
+                }
+                item { Text("Режим выключится при выходе. Карточки Black не передаются в поиск и рекомендации телевизора.",
+                    style = T.small, modifier = Modifier.padding(8.dp)) }
+            } }
             "quality" -> SidePanel("Качество", { panel = null }) {
                 items(listOf(0, 1080, 720, 480, 360)) { q ->
                     OptionItem(qualityLabel(q), Prefs.quality == q, { Prefs.quality = q; panel = null; tick++ }, requestFocus = Prefs.quality == q)
                 }
             }
             "subs" -> SidePanel("Субтитры по умолчанию", { panel = null }) {
-                items(listOf("" to "Выключены", "ru" to "Русские", "en" to "Английские")) { (k, l) ->
+                items(listOf("" to "Выключены", Prefs.RU_FORCED to "Русские · только надписи", "ru" to "Русские", "en" to "Английские")) { (k, l) ->
                     OptionItem(l, Prefs.subtitles == k, { Prefs.subtitles = k; panel = null; tick++ }, requestFocus = Prefs.subtitles == k)
+                }
+                item {
+                    Text("Для надписей нужна отдельная дорожка Forced или Signs. Если её нет, субтитры останутся выключенными.",
+                        style = T.small, color = C.Text2, modifier = Modifier.padding(8.dp))
                 }
             }
             "player" -> SidePanel("Плеер", { panel = null }) {
@@ -511,28 +579,29 @@ fun ProfileScreen(app: AppState) {
             }
             "diag" -> DiagnosticsPanel { panel = null }
             "mirror" -> SidePanel("Зеркало сайта", { panel = null }) {
-                items(Prefs.origins) { o ->
-                    val isCustom = o !in Prefs.defaultOrigins
-                    val display = o.removePrefix("https://").removePrefix("http://")
+                val t = tick
+                val automatic = Prefs.autoMirror
+                item {
                     OptionItem(
-                        text = display,
-                        selected = Prefs.origin == o,
-                        sub = if (isCustom) "Своё зеркало" else null,
-                        onClick = {
-                            if (Prefs.origin != o) {
-                                Prefs.origin = o
-                                Session.load()
-                                app.home.data = null
-                                Repo.clearHomeCache()
-                                app.showToast("Зеркало изменено: $display")
-                                if (Session.loggedIn) {
-                                    scope.launch { Repo.refreshMe() }
-                                }
-                            }
-                            panel = null
-                            tick++
+                        text = if (findingMirror) "Проверяем зеркала…" else "Найти автоматически",
+                        selected = automatic, requestFocus = automatic,
+                        onClick = { findingMirror = true },
+                        sub = if (automatic) "Сейчас: ${Prefs.origin.substringAfter("://")}" else "Проверять доступность при запуске",
+                        modifier = Modifier.testTag("set:mirror:auto"),
+                    )
+                }
+                items(Prefs.origins) { o ->
+                    val selected = !automatic && Prefs.origin == o
+                    OptionItem(
+                        text = o.substringAfter("://"),
+                        selected = selected,
+                        sub = when {
+                            o in Prefs.defaultOrigins -> null
+                            o == Prefs.discoveredOrigin -> "Найдено автоматически"
+                            else -> "Своё зеркало"
                         },
-                        requestFocus = Prefs.origin == o,
+                        onClick = { chooseMirror(o) },
+                        requestFocus = selected,
                     )
                 }
                 item {
@@ -552,9 +621,7 @@ fun ProfileScreen(app: AppState) {
                             selected = false,
                             onClick = {
                                 Prefs.clearCustomOrigins()
-                                Session.load()
-                                app.home.data = null
-                                Repo.clearHomeCache()
+                                app.reloadMirror()
                                 app.showToast("Пользовательские зеркала удалены")
                                 tick++
                             },
@@ -563,62 +630,34 @@ fun ProfileScreen(app: AppState) {
                         )
                     }
                 }
+                item {
+                    Text("Автопоиск проверяет адрес из описания канала @animeon в Telegram и встроенные зеркала. Выберите адрес вручную, чтобы отключить автопоиск. Вход для каждого зеркала отдельный.",
+                        style = T.small, color = C.Text2, modifier = Modifier.padding(8.dp))
+                }
             }
             "add_mirror" -> {
                 var customUrl by remember { mutableStateOf("") }
                 SidePanel("Своё зеркало", { panel = "mirror" }, width = 480.dp) {
                     item {
                         Text(
-                            "Укажите адрес или домен (например, v3.animeon.co или https://my-mirror.com):",
+                            "Укажите адрес или домен (например, v6.animeon.co или https://my-mirror.com):",
                             style = T.body, color = C.Text2
                         )
                         Spacer(Modifier.height(14.dp))
                         TvTextField(
                             value = customUrl,
                             onValueChange = { customUrl = it },
-                            placeholder = "v3.animeon.co или https://...",
+                            placeholder = "v6.animeon.co или https://...",
                             modifier = Modifier.fillMaxWidth(),
                             tag = "set:mirror:input",
                             autoEdit = true,
-                            onDone = {
-                                val added = Prefs.addCustomOrigin(customUrl)
-                                if (added != null) {
-                                    Prefs.origin = added
-                                    Session.load()
-                                    app.home.data = null
-                                    Repo.clearHomeCache()
-                                    app.showToast("Зеркало добавлено: ${added.removePrefix("https://").removePrefix("http://")}")
-                                    if (Session.loggedIn) {
-                                        scope.launch { Repo.refreshMe() }
-                                    }
-                                    panel = null
-                                    tick++
-                                } else {
-                                    app.showToast("Некорректный адрес зеркала")
-                                }
-                            }
+                            onDone = { addMirror(customUrl) }
                         )
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TvButton(
                                 text = "Добавить",
-                                onClick = {
-                                    val added = Prefs.addCustomOrigin(customUrl)
-                                    if (added != null) {
-                                        Prefs.origin = added
-                                        Session.load()
-                                        app.home.data = null
-                                        Repo.clearHomeCache()
-                                        app.showToast("Зеркало добавлено: ${added.removePrefix("https://").removePrefix("http://")}")
-                                        if (Session.loggedIn) {
-                                            scope.launch { Repo.refreshMe() }
-                                        }
-                                        panel = null
-                                        tick++
-                                    } else {
-                                        app.showToast("Некорректный адрес зеркала")
-                                    }
-                                },
+                                onClick = { addMirror(customUrl) },
                                 primary = true,
                                 icon = Ic.Check,
                                 modifier = Modifier.testTag("set:mirror:add_btn")
@@ -639,7 +678,7 @@ fun ProfileScreen(app: AppState) {
 fun qualityLabel(q: Int) = if (q == 0) "Авто" else "${q}p"
 
 @Composable
-fun SettingRow(title: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingRow(title: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, toggle: Boolean? = null) {
     FocusSurface(
         onClick = onClick, modifier = modifier.fillMaxWidth().height(56.dp),
         shape = RoundedCornerShape(14.dp), scale = 1.01f, color = C.Surface, focusedColor = Color.White,
@@ -648,6 +687,13 @@ fun SettingRow(title: String, value: String, onClick: () -> Unit, modifier: Modi
         Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = T.bodyBold.copy(color = androidx.tv.material3.LocalContentColor.current), modifier = Modifier.weight(1f))
             Text(value, style = T.bodyBold.copy(color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.75f)))
+            if (toggle != null) {
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.width(38.dp).height(22.dp).background(if (toggle) C.Accent else C.Text3, CircleShape).padding(3.dp),
+                    contentAlignment = if (toggle) Alignment.CenterEnd else Alignment.CenterStart) {
+                    Box(Modifier.size(16.dp).background(Color.White, CircleShape))
+                }
+            }
         }
     }
 }

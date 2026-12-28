@@ -58,16 +58,7 @@ object Net {
         }
     }
 
-    fun isOurHost(host: String): Boolean {
-        val h = host.lowercase()
-        if (h.endsWith("animeon.cc") || h.endsWith("animeon.co") || h.endsWith("animeon.cloud")) return true
-        val curHost = hostFor(origin).lowercase()
-        if (h == curHost || curHost.endsWith(".$h") || h.endsWith(".$curHost")) return true
-        return Prefs.origins.any { o ->
-            val oh = hostFor(o).lowercase()
-            h == oh || oh.endsWith(".$h") || h.endsWith(".$oh")
-        }
-    }
+    private fun isCurrentApi(url: HttpUrl, base: String) = url.toString().startsWith("$base/api/")
 
     /** Makes a site-relative media path absolute. */
     fun abs(path: String?): String {
@@ -88,11 +79,12 @@ object Net {
             val r = chain.request()
             val b = r.newBuilder()
             if (r.header("User-Agent") == null) b.header("User-Agent", UA)
-            if (isOurHost(r.url.host) && r.url.encodedPath.startsWith("/api/")) {
+            val base = origin
+            if (isCurrentApi(r.url, base)) {
                 if (r.header("Accept") == null) b.header("Accept", "application/json")
-                b.header("Origin", origin)
-                b.header("Referer", "$origin/")
-                val t = Prefs.token
+                b.header("Origin", base)
+                b.header("Referer", "$base/")
+                val t = Prefs.tokenFor(base)
                 if (t.isNotEmpty() && r.header("Authorization") == null && !r.url.encodedPath.endsWith("/refresh")) b.header("Authorization", "Bearer $t")
                 b.header("X-Watch-FP", Prefs.fp)
             }
@@ -102,7 +94,8 @@ object Net {
 
     private object RefreshAuthenticator : Authenticator {
         override fun authenticate(route: Route?, response: Response): Request? {
-            if (!Session.loggedIn) return null
+            val base = origin
+            if (!Session.loggedIn || !isCurrentApi(response.request.url, base)) return null
             val path = response.request.url.encodedPath
             // the auth endpoints themselves (a wrong password is a 401 too) and the TV link flow are never retried;
             // everything else — /api/auth/me included — refreshes the 6-hour access token first (otherwise the first
@@ -111,9 +104,9 @@ object Net {
                 path.startsWith("/api/tv/")) return null
             if (response.priorResponse != null) return null
             val used = response.request.header("Authorization")?.removePrefix("Bearer ") ?: ""
-            if (!refreshBlocking(used)) return null
+            if (!refreshBlocking(used, base) || origin != base) return null
             val b = response.request.newBuilder()
-            val t = Prefs.token
+            val t = Prefs.tokenFor(base)
             if (t.isNotEmpty()) b.header("Authorization", "Bearer $t") else b.removeHeader("Authorization")
             return b.build()
         }
@@ -121,19 +114,22 @@ object Net {
 
     private val refreshLock = Any()
     private var lastRefresh = 0L
+    private var refreshedOrigin = ""
 
     /** Refreshes the session. Returns true when the request should be retried. */
-    fun refreshBlocking(usedToken: String): Boolean = synchronized(refreshLock) {
-        val mode = Prefs.authMode
+    fun refreshBlocking(usedToken: String, base: String = origin): Boolean = synchronized(refreshLock) {
+        if (origin != base) return false
+        val mode = Prefs.authModeFor(base)
         if (mode.isEmpty()) return false
-        if (mode == "password" && usedToken.isNotEmpty() && usedToken != Prefs.token) return true
-        if (System.currentTimeMillis() - lastRefresh < 3000) return true
+        if (mode == "password" && usedToken.isNotEmpty() && usedToken != Prefs.tokenFor(base)) return true
+        if (refreshedOrigin == base && System.currentTimeMillis() - lastRefresh < 3000) return true
         val path = if (mode == "tv") "/api/tv/refresh" else "/api/auth/refresh"
         try {
-            val req = Request.Builder().url(url(path)).post("{}".toRequestBody(JSON_MT))
+            val req = Request.Builder().url(base + path).post("{}".toRequestBody(JSON_MT))
                 .header("Content-Type", "application/json").build()
             bare.newCall(req).execute().use { r ->
                 val s = r.body?.string() ?: ""
+                if (origin != base) return false
                 if (r.code == 401 || r.code == 403) {
                     Log.w(TAG, "refresh rejected ${r.code}")
                     Session.expire()
@@ -142,8 +138,9 @@ object Net {
                 if (!r.isSuccessful) return false
                 if (mode == "password") {
                     val tok = try { JSONObject(s).optString("access_token") } catch (e: Exception) { cc.animeon.tv.data.rethrowCancel(e); "" }
-                    if (tok.isNotEmpty()) Prefs.token = tok
+                    if (tok.isNotEmpty()) Prefs.setTokenFor(base, tok)
                 }
+                refreshedOrigin = base
                 lastRefresh = System.currentTimeMillis()
                 return true
             }
